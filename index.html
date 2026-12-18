@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>ECHO-29b V198 — Afterimage</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>ECHO-29b V202 — High Sparks</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#1e343e;color:#e8f4ee;font-family:Arial,sans-serif;cursor:none}canvas{display:block;position:absolute;inset:0}#hud{position:absolute;inset:0;pointer-events:none;z-index:2;padding:28px 32px;display:flex;flex-direction:column;justify-content:space-between}small,.eyebrow{font-size:10px;letter-spacing:.28em;text-transform:uppercase;color:#d0e2d8}#top{display:flex;justify-content:space-between;align-items:flex-start}#speed{font-size:48px;font-weight:200;letter-spacing:-.07em;line-height:1.1}#readout{text-align:right;font-variant-numeric:tabular-nums}#bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}#meter{width:180px;height:3px;margin-top:9px;background:#ffffff30}#charge{height:100%;background:#b3f4db;box-shadow:0 0 12px #b3f4db}#mode{letter-spacing:.24em;font-size:12px;margin:0 0 9px}#hints{text-align:right;line-height:1.9;font-size:11px;color:#e0e9e3;letter-spacing:.08em}#overlay{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:linear-gradient(90deg,#0b1825d9,#142a3640);padding:28px}#panel{max-width:650px;width:100%;text-align:left}h1{font-weight:200;font-size:clamp(46px,9vw,110px);letter-spacing:-.07em;line-height:.95;margin:16px 0 22px}p{max-width:450px;line-height:1.65;color:#e0e7df;font-size:14px}button{font:inherit;color:#f1fff9;background:#16312e90;border:1px solid #c7e8d8;padding:15px 29px;letter-spacing:.18em;cursor:none;pointer-events:auto}button:hover{background:#d0ebdd;color:#173333}#overlay.hidden,#hud.hidden{display:none}#hudToggle{margin-left:12px;font-size:10px;padding:15px 16px;letter-spacing:.1em}#message{position:absolute;left:50%;top:18%;transform:translateX(-50%);text-align:center;font-size:11px;letter-spacing:.2em;text-shadow:0 1px 8px #122;white-space:nowrap}#touch{display:none;position:absolute;z-index:4;bottom:14px;left:12px;right:12px;justify-content:space-between;pointer-events:none;gap:12px}#touch button{touch-action:none;padding:17px 15px;font-size:11px;letter-spacing:.06em;background:#142a37b0}#touch div{display:flex;gap:8px}@media(pointer:coarse){#touch{display:flex}#bottom{margin-bottom:75px}#hints{display:none}#hud{padding:18px}}#error{display:none;position:absolute;z-index:9;inset:0;background:#15262d;padding:40px;line-height:1.6}
 
@@ -815,7 +815,9 @@ const laserEnd=new T.Vector3(),laserRel=new T.Vector3(),laserSurface=new T.Vecto
  function ageLaserTrail(dt){for(const t of laserTrail){if(t.life<=0)continue;t.life=Math.max(0,t.life-dt);t.mesh.visible=t.life>0;t.mesh.material.opacity=.90*Math.pow(t.life/LASER_TRAIL_LIFE,1.6);}}
  function traceLaserPoint(point,actor,dt){if(batteryGraphics()){laserPreviousValid=false;return;}if(laserPreviousValid&&laserPreviousActor===actor){laserTrailAxis.copy(point).sub(laserPrevious);const length=laserTrailAxis.length();if(length>Math.max(.7,dt*20)&&length<Math.max(24,dt*2900)){const t=laserTrail[laserTrailIndex++%laserTrail.length];t.life=LASER_TRAIL_LIFE;t.mesh.position.copy(laserPrevious).lerp(point,.5);t.mesh.quaternion.setFromUnitVectors(laserTrailUp,laserTrailAxis.normalize());t.mesh.scale.set(1.1,length,1.1);t.mesh.material.opacity=.90;t.mesh.visible=true;}}laserPrevious.copy(point);laserPreviousValid=true;laserPreviousActor=actor;}
 
-function searchDarkness(night,dusk,lens){return T.MathUtils.smoothstep(Math.max(night,dusk*.8,lens*.8),.25,.78);}
+// Use the same visibility threshold as the scouts. Sky tint and the black hole
+// can be strong in daylight, so neither should power a searchlight.
+function searchDarkness(){return aiIsDark()?T.MathUtils.smoothstep(nightMix.value,.55,.78):0;}
 function searchRaySphere(origin,axis,center,radius){laserRel.copy(center).sub(origin);const along=laserRel.dot(axis),delta=radius*radius-(laserRel.lengthSq()-along*along);if(delta<0||along<0)return Infinity;return Math.max(0,along-Math.sqrt(delta));}
 function searchSurfaceDistance(origin,axis,maxDistance){laserEnd.copy(origin).addScaledVector(axis,maxDistance);let limit=maxDistance;for(const b of boxes){const t=photonBoxTime(origin,laserEnd,b);if(Number.isFinite(t))limit=Math.min(limit,t*maxDistance);}const gap=d=>origin.y+axis.y*d-height(origin.x+axis.x*d,origin.z+axis.z*d)-.18;let prev=0;if(gap(0)<=0)return 0;for(let d=Math.min(10,limit);d<=limit&&d>prev;d=Math.min(limit,d+10)){if(gap(d)<=0){let lo=prev,hi=d;for(let i=0;i<8;i++){const m=(lo+hi)*.5;if(gap(m)>0)lo=m;else hi=m;}return hi;}prev=d;}return limit<maxDistance?limit:Infinity;}
 function updateLaserDot(dt,origin,axis,maxDistance){ageLaserTrail(dt);const dustStop=shieldDustBeamDistance(origin,axis,maxDistance);let distance=Math.min(searchSurfaceDistance(origin,axis,maxDistance),dustStop),actor=null;for(const a of chaseActors){if(!hostileToPlayer(a)||shieldDustBlocks(origin,a.p))continue;const t=searchRaySphere(origin,axis,a.p,activeGameMode==='hunt'&&(a.shield??1)>1e-6?COMBAT_SHIELD_RADIUS:2.5*(1+a.form*.63));if(t<distance&&t<=maxDistance){distance=t;actor=a;}}laserDot.visible=Number.isFinite(distance)&&distance>1&&distance!==dustStop&&!(actor&&activeGameMode==='hunt');if(laserDot.visible){laserSurface.copy(origin).addScaledVector(axis,distance);laserDot.position.copy(laserSurface).addScaledVector(axis,-.6);const size=T.MathUtils.clamp(distance*.010,2.0,8.4);laserDot.scale.set(size,size,1);laserDot.material.opacity=1;traceLaserPoint(laserDot.position,actor,dt);}else{laserPreviousValid=false;laserPreviousActor=null;}for(const a of chaseActors)a.laserContact=actor===a;return distance;}
@@ -980,21 +982,29 @@ function azureOptics(ctx,x,y,w,h,alpha){
  }
  ctx.restore();
 }
-// A brief horizontal reflection on the same lens as the sun. Keep only the
-// strongest visible burst, even if several barrages land together.
-const lensSource=new T.Vector3(),lensNdc=new T.Vector3();
-function drawBurstOptics(ctx,w,h){
- if(!shieldDustClouds.length&&!strikes.length)return;
- let gain=0,x=0,y=0,age=0;
- function consider(p,lift,t,power,ownCloud){
-  if(t<0||t>.32||power<=0)return;
+// A moving flare follows the same trajectory as the incoming beam. Keep one
+// optical reflection per view, even for overlapping strikes.
+const lensTint=new T.Color(),lensSource=new T.Vector3(),lensNdc=new T.Vector3();
+function drawBurstOptics(ctx,w,h,eyeCam=camera){
+ if(!shieldDustClouds.length&&!strikes.length&&!strikeDeathBlasts.length)return;
+ let gain=0,x=0,y=0,age=0,artilleryLight=false,seed=0;
+ function consider(p,lift,t,power,ownCloud,shot=null,kill=false){
+  const hot=!!shot||kill;
+  if(t< (shot?-.105:0)||t>(hot?.36:.32)||power<=0)return;
   lensSource.copy(p);lensSource.y+=lift;
-  const eye=camera.position,d=eye.distanceTo(lensSource);
-  if(d>1600||d<2)return;
-  const q=lensNdc.copy(lensSource).project(camera);
+  if(shot&&t<0){
+   const drop=1850*Math.pow(-t/.105,1.64),lean=shot.lean??.22;
+   lensSource.y=p.y+4+drop;
+   lensSource.x+=lean*drop*Math.cos(shot.spin||0);lensSource.z+=lean*drop*Math.sin(shot.spin||0);
+  }
+  const eye=eyeCam.position,d=eye.distanceTo(lensSource);
+  const range=hot?3650:1600;
+  if(d>range||d<2)return;
+  const q=lensNdc.copy(lensSource).project(eyeCam);
   if(q.z<=-1||q.z>=1)return;
   const edge=1-T.MathUtils.smoothstep(Math.max(Math.abs(q.x),Math.abs(q.y)),.86,1);
-  const v=power*edge*(1-T.MathUtils.smoothstep(d,75,1600))*(1-T.MathUtils.smoothstep(t,.026,.32))**2;
+  const fade=t<0?.8*T.MathUtils.smoothstep(t,-.105,-.074):hot?1-T.MathUtils.smoothstep(t,.021,.35):(1-T.MathUtils.smoothstep(t,.026,.32))**2;
+  const v=power*edge*(1-T.MathUtils.smoothstep(d,hot?750:75,range))*fade;
   if(v<.012||v<=gain)return;
   if(hasRuins())for(const b of boxes)if(photonBoxTime(eye,lensSource,b)<1)return;
   for(const c of shieldDustClouds){
@@ -1007,38 +1017,60 @@ function drawBurstOptics(ctx,w,h){
    const a=i/steps;
    if(eye.y+(lensSource.y-eye.y)*a<height(eye.x+(lensSource.x-eye.x)*a,eye.z+(lensSource.z-eye.z)*a)+.25)return;
   }
-  x=(q.x+1)*.5*w;y=(1-q.y)*.5*h;gain=v;age=t;
+  x=(q.x+1)*.5*w;y=(1-q.y)*.5*h;gain=v;age=t;artilleryLight=hot;seed=shot?.spin||0;
  }
- for(const c of shieldDustClouds)if(c.flash&&c.age<.32)
-  consider(c.flash.position,.9,c.age,.82*Math.sqrt(c.blastStrength),c);
+ for(const c of shieldDustClouds)if(c.flash&&c.age<.32)consider(c.flash.position,.9,c.age,.82*Math.sqrt(c.blastStrength),c);
+ for(const c of strikeDeathBlasts)consider(c.flash.position,3,c.age,.93,null,null,true);
  for(const s of strikes)if(s.group.visible)for(const b of s.beats){
-  if(!b.heavy&&!b.final)continue;
+  if(!b.lens&&!b.heavy&&!b.final)continue;
   const t=-s.left-b.at;
-  consider(b.p,6+12*t,t,b.final?1:.70,null);
+  consider(b.p,6+12*t,t,b.final?1.18:b.heavy?.98:.79,null,b);
  }
  if(!gain)return;
- const unit=Math.min(w,h),dx=w*.5-x,dy=h*.5-y;
- const reach=Math.min(.49*w,.68*unit)*(.60+.4*gain)*(.76+.24*(1-Math.exp(-age*42)));
+ const unit=Math.min(w,h),dx=w*.5-x,dy=h*.5-y,night=nightMix.value;
+ const rise=1-Math.exp(-Math.max(0,age)*14);
+ const wave=artilleryLight?(.74+.46*rise+.09*Math.sin(34*age+seed)):.76+.24*(1-Math.exp(-age*42));
+ const reach=Math.min(.59*w,unit*(artilleryLight?1.06:.68))*(.60+.4*gain)*wave;
  ctx.save();ctx.globalCompositeOperation='screen';
  function streak(cx,cy,r,ry,tint,alpha){
   ctx.save();ctx.translate(cx,cy);ctx.scale(r,ry);
   const g=ctx.createRadialGradient(0,0,0,0,0,1);
   for(const [k,f] of [[0,1],[.12,.74],[.44,.32],[.78,.08],[1,0]])
-   g.addColorStop(k,'rgba('+tint+','+gain*alpha*f+')');
+   g.addColorStop(k,'rgba('+tint+','+Math.min(1,gain*alpha*f)+')');
   ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
  }
- streak(x,y,reach*.73,unit*.024,'255,22,17',.24);
- streak(x,y,reach,Math.max(1.65,unit*.0043),'255,38,27',.76);
- streak(x,y,reach*.26,Math.max(1,unit*.0024),'255,183,137',.74);
- // Offset internal reflections taper out as the source crosses the lens axis.
- const axis=T.MathUtils.smoothstep(Math.hypot(dx,dy)/unit,.04,.29);
- if(axis>.01){
-  streak(x+dx*.58,y+dy*.58,unit*.036,unit*.023,'255,65,42',.17*axis);
-  streak(x+dx*1.52,y+dy*1.52,unit*.058,unit*.056,'255,31,17',.10*axis);
+ if(artilleryLight){
+  // Keep the reflection close to the light. Match the sky without painting
+  // a coloured stripe over the landscape on the transparent HUD canvas.
+  const dusk=duskMix.value,shade=sky.material.uniforms.horizon.value;
+  lensTint.setRGB(1,.88-.20*dusk-.32*night,.66-.22*dusk-.30*night)
+   .lerp(shade,.22).convertLinearToSRGB();
+  const tint=[lensTint.r,lensTint.g,lensTint.b].map(v=>Math.round(255*Math.min(1,v))).join(',');
+  const span=reach*.41,strength=.77-.16*night;
+  streak(x,y,span*.28,unit*.054,tint,.085*strength);
+  streak(x,y,span,unit*.011,tint,.126*strength);
+  streak(x,y,span*.48,Math.max(1.5,unit*.004),'255,234,209',.16*strength);
+  // A pair of low-contrast, defocused reflections with feathered edges.
+  const axis=T.MathUtils.smoothstep(Math.hypot(dx,dy)/unit,.07,.34);
+  const drift=.93+.12*rise;
+  if(axis>.01){
+   const r=unit*(.022+.003*rise);
+   streak(x+dx*.54*drift,y+dy*.54*drift,r,r,tint,.052*axis);
+   streak(x+dx*1.32*drift,y+dy*1.32*drift,r*2.2,r*2.2,tint,.036*axis);
+  }
+ }else{
+  streak(x,y,reach*.73,unit*.024,'255,22,17',.24);
+  streak(x,y,reach,Math.max(1.65,unit*.0043),'255,38,27',.76);
+  streak(x,y,reach*.26,Math.max(1,unit*.0024),'255,183,137',.74);
+  const axis=T.MathUtils.smoothstep(Math.hypot(dx,dy)/unit,.04,.29);
+  if(axis>.01){
+   streak(x+dx*.58,y+dy*.58,unit*.036,unit*.023,'255,65,42',.17*axis);
+   streak(x+dx*1.52,y+dy*1.52,unit*.058,unit*.056,'255,31,17',.10*axis);
+  }
  }
  ctx.restore();
 }
-function drawOptics(dt){if(batteryGraphics())return;const ctx=streakCtx,w=streakW,h=streakH;drawBurstOptics(ctx,w,h);if(nightMix.value<.999){
+function drawOptics(dt){const ctx=streakCtx,w=streakW,h=streakH;drawBurstOptics(ctx,w,h);if(batteryGraphics())return;if(nightMix.value<.999){
  camera.getWorldDirection(flareForward);const facing=flareForward.dot(flareDirection);flarePoint.copy(camera.position).addScaledVector(flareDirection,4000).project(camera);const x=(flarePoint.x*.5+.5)*w,y=(.5-flarePoint.y*.5)*h;
  let visible=facing>0&&flareDirection.y>0&&Math.abs(flarePoint.x)<1.32&&Math.abs(flarePoint.y)<1.32;for(let d=45;visible&&d<1800;d*=1.6){const p=camera.position;if(p.y+flareDirection.y*d<height(p.x+flareDirection.x*d,p.z+flareDirection.z*d)+1)visible=false;}flareVisibility=damp(flareVisibility,visible?1:0,6,dt);if(flareVisibility>.005){const r=Math.min(w,h)*.62*(.64+.36*sky.material.uniforms.sunSize.value),alpha=(1-nightMix.value)*(1-duskMix.value*.52)*(1-sky.material.uniforms.astral.value)*(1-.52*sky.material.uniforms.dayLens.value)*(1-solarOcclusion)*Math.min(1,sky.material.uniforms.sunStrength.value/1.1)*flareVisibility*Math.max(0,Math.min(1,(1.32-Math.max(Math.abs(flarePoint.x),Math.abs(flarePoint.y)))*3));ctx.save();ctx.globalCompositeOperation='screen';let g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(255,246,212,${.78*alpha})`);g.addColorStop(.10,`rgba(255,210,143,${.37*alpha})`);g.addColorStop(.42,`rgba(246,155,68,${.13*alpha})`);g.addColorStop(1,'rgba(255,165,65,0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r);
  const streakT=Math.max(0,Math.min(1,1-sky.material.uniforms.sunSize.value));const stretchY=.035+.03*streakT+.012*sky.material.uniforms.dayLens.value;const streakAlpha=(.24+.42*streakT+.14*sky.material.uniforms.dayLens.value)*alpha;ctx.save();ctx.translate(x,y);ctx.scale(1,stretchY);g=ctx.createRadialGradient(0,0,0,0,0,r*1.25);g.addColorStop(0,`rgba(255,225,175,${streakAlpha})`);g.addColorStop(1,'rgba(255,180,95,0)');ctx.fillStyle=g;ctx.fillRect(-r*1.25,-r*1.25,r*2.5,r*2.5);ctx.restore();azureOptics(ctx,x,y,w,h,alpha);for(const [k,size,a,color] of [[.43,.027,.075,'244,177,105'],[.85,.012,.13,'255,224,175'],[1.35,.075,.052,'158,204,178'],[1.65,.037,.07,'255,184,116']]){const gx=x+(w*.5-x)*k,gy=y+(h*.5-y)*k,gr=Math.min(w,h)*size;g=ctx.createRadialGradient(gx,gy,0,gx,gy,gr);g.addColorStop(0,`rgba(${color},${a*alpha})`);g.addColorStop(.7,`rgba(${color},${a*alpha*.35})`);g.addColorStop(1,`rgba(${color},0)`);ctx.fillStyle=g;ctx.fillRect(gx-gr,gy-gr,gr*2,gr*2);}ctx.restore();}}
@@ -1062,7 +1094,7 @@ function updateHuntBeacon(dt){
  const floor=rawHeight(a.p.x,a.p.z),h=430+Math.min(190,d*.19)+Math.max(0,a.root.position.y-floor),r=11+Math.min(9,d*.009);
  huntBeacon.position.set(a.root.position.x,floor+h*.5-2,a.root.position.z);huntBeacon.scale.set(r,h,r);huntBeaconMat.uniforms.strength.value=huntBeaconAlpha;huntBeaconMat.uniforms.time.value=elapsed;
  // A separate, terrain-anchored light gives the beacon a soft illuminated footprint even when the Echo is airborne.
- if(huntBeaconGroundLight){huntBeaconGroundLight.position.set(a.p.x,floor+26,a.p.z);huntBeaconGroundLight.intensity=huntBeaconAlpha*(mobileDevice?9000:15000);huntBeaconGroundLight.distance=150;}
+ if(huntBeaconGroundLight){huntBeaconGroundLight.position.set(a.p.x,floor+26,a.p.z);huntBeaconGroundLight.intensity=searchDarkness()*huntBeaconAlpha*(mobileDevice?9000:15000);huntBeaconGroundLight.distance=150;}
 }
 // V178 — The flight camera keeps handling aim, steering and audio under this live view.
 const tacticalCamera=new T.PerspectiveCamera(50,1,1.5,camera.far);
@@ -1322,10 +1354,12 @@ function huntCameraUpdate(dt,visualForm){
  const tracking=activeGameMode==='hunt'&&(!glide||autoAim)&&(huntCamLocked||huntCamNova)&&huntTrackWeight>.005;
  const active=illuminationOn&&!introActive&&!paused;
  const enabled=active&&glide&&visualForm>.45,airPursuit=enabled&&huntAirPursuit(huntTarget());
+ // R still steers the laser and acquires targets with the white beam off.
+ const dark=searchDarkness();
  const ballLock=active&&!glide&&tracking&&huntCamLocked&&!huntCamNova&&!!huntTarget();
- const goal=enabled&&!airPursuit?1:0;searchFade=damp(searchFade,goal,goal>searchFade?6:5,dt);
- if(!enabled){laserDot.visible=false;clearLaserTrail();for(const a of chaseActors)a.laserContact=false;updateTargetReflection(dt,renderPos,active);searchLight.intensity=0;searchBeam.visible=false;hullMat.uniforms.searchSource.value.copy(ballLock?huntTarget().p:renderPos);if(ballLock)hullMat.uniforms.searchSource.value.y+=100;
-  for(const a of chaseActors){const distance=a.p.distanceTo(renderPos),target=ballLock&&a===huntTarget()?huntTrackWeight*1.65*(1-.52*T.MathUtils.smoothstep(distance,120,HUNT_BALL_LOCK_OUT)):0;const u=a.mat.uniforms.searchHit;u.value=damp(u.value,target,8,dt);}return;}
+ const goal=enabled&&!airPursuit?1:0;searchFade=dark?damp(searchFade,goal,goal>searchFade?6:5,dt):0;
+ if(!enabled){laserDot.visible=false;clearLaserTrail();for(const a of chaseActors)a.laserContact=false;updateTargetReflection(dt,renderPos,active);searchLight.intensity=0;searchBeam.visible=false;searchBeamMat.uniforms.strength.value=0;hullMat.uniforms.searchSource.value.copy(ballLock?huntTarget().p:renderPos);if(ballLock)hullMat.uniforms.searchSource.value.y+=100;
+  for(const a of chaseActors){const distance=a.p.distanceTo(renderPos),target=ballLock&&a===huntTarget()?dark*huntTrackWeight*1.65*(1-.52*T.MathUtils.smoothstep(distance,120,HUNT_BALL_LOCK_OUT)):0;const u=a.mat.uniforms.searchHit;u.value=dark?damp(u.value,target,8,dt):0;}return;}
  // Point toward the flight path and gently down toward the dunes, never toward mouse orbit.
  const fx=Math.sin(heading),fz=-Math.cos(heading),ahead=185;
  const below=height(renderPos.x+fx*ahead,renderPos.z+fz*ahead);
@@ -1336,11 +1370,10 @@ function huntCameraUpdate(dt,visualForm){
  // Rotate with a bounded angular step, including a target directly behind the craft.
  const angle=searchDir.angleTo(searchAim);if(angle>.0001){searchAxis.crossVectors(searchDir,searchAim);if(searchAxis.lengthSq()<1e-8)searchAxis.crossVectors(searchDir,Math.abs(searchDir.y)<.95?searchUp:new T.Vector3(1,0,0));searchAxis.normalize();searchDir.applyAxisAngle(searchAxis,angle*(1-Math.exp(-dt*8))).normalize();}
  searchOrigin.addScaledVector(searchDir,3.3);searchLight.position.copy(searchOrigin);searchLight.target.position.copy(searchOrigin).addScaledVector(searchDir,SEARCH_RANGE);searchLight.target.updateMatrixWorld();
- const dark=searchDarkness(nightMix.value,duskMix.value,sky.material.uniforms.dayLens.value);
  const bottom=renderPos.y-(2.5-1.35*visualForm),agl=Math.max(0,bottom-supportHeight(renderPos.x,renderPos.z,bottom)),altitudeFade=T.MathUtils.smoothstep(agl,10,35);
  searchLight.intensity=(airPursuit?0:searchFade)*altitudeFade*(mobileDevice?86000:125000)*dark;
  hullMat.uniforms.searchSource.value.copy(searchOrigin);
- for(const a of chaseActors){searchTrack.copy(a.p).sub(searchOrigin);const dist=searchTrack.length(),cone=searchTrack.normalize().dot(searchDir);const acquired=tracking&&huntCamLocked&&a===huntTracked;const reflected=(airPursuit?0:searchFade)*altitudeFade*T.MathUtils.smoothstep(cone,Math.cos(SEARCH_ANGLE),Math.cos(SEARCH_ANGLE*.35))*(1-T.MathUtils.smoothstep(dist,SEARCH_RANGE*.75,SEARCH_RANGE))*Math.min(2.6,125000/Math.max(5000,dist*dist))*dark;const lockLight=acquired?huntTrackWeight*(airPursuit?.38:1.35):0;a.mat.uniforms.searchHit.value=damp(a.mat.uniforms.searchHit.value,shieldDustBlocks(searchOrigin,a.p)?0:Math.max(reflected,lockLight),12,dt);}
+ for(const a of chaseActors){if(!dark){a.mat.uniforms.searchHit.value=0;continue;}searchTrack.copy(a.p).sub(searchOrigin);const dist=searchTrack.length(),cone=searchTrack.normalize().dot(searchDir);const acquired=tracking&&huntCamLocked&&a===huntTracked;const reflected=(airPursuit?0:searchFade)*altitudeFade*T.MathUtils.smoothstep(cone,Math.cos(SEARCH_ANGLE),Math.cos(SEARCH_ANGLE*.35))*(1-T.MathUtils.smoothstep(dist,SEARCH_RANGE*.75,SEARCH_RANGE))*Math.min(2.6,125000/Math.max(5000,dist*dist))*dark;const lockLight=acquired?dark*huntTrackWeight*(airPursuit?.38:1.35):0;a.mat.uniforms.searchHit.value=damp(a.mat.uniforms.searchHit.value,shieldDustBlocks(searchOrigin,a.p)?0:Math.max(reflected,lockLight),12,dt);}
  // Feathered cone: shorten the visible atmospheric beam when it hits the ground.
  let length=tracking?Math.min(SEARCH_RANGE,Math.max(30,searchOrigin.distanceTo(huntCamTarget))):SEARCH_RANGE;
  const laserDistance=updateLaserDot(dt,searchOrigin,searchDir,airPursuit?HUNT_BALL_LOCK_OUT:SEARCH_RANGE);updateTargetReflection(dt,searchOrigin,active);if(Number.isFinite(laserDistance))length=Math.max(1,Math.min(length,laserDistance));
@@ -1441,6 +1474,108 @@ let playerShield=1,playerShieldFlash=0,playerShieldBreak=0,playerShieldCharging=
 const DUST_COOLDOWN=16,DUST_MIN_ENERGY=.15,SHIELD_DUST_LIFE=8,SHIELD_DUST_LIMIT=6;
 let dustReadyAt=0,dustKickAt=-Infinity,dustKickPower=0;
 function dustSecondsLeft(){return Math.max(0,Math.ceil(dustReadyAt-chaseTime-1e-8));}
+const strikeDeathBlasts=[];
+// A separate blast for each direct artillery kill. Nothing here obscures sensors.
+const DEATH_PULSE_RADIUS=90;
+function ruptureFX(c,p){
+ const age={value:0};
+ const make=(vertexShader,fragmentShader)=>new T.ShaderMaterial({
+  uniforms:{age},vertexShader,fragmentShader,transparent:true,depthWrite:false,
+  blending:T.AdditiveBlending,toneMapped:false
+ });
+ const shellMat=make(`
+ varying vec3 N,V,L;
+ void main(){
+  vec4 mv=modelViewMatrix*vec4(position,1.);
+  N=normalMatrix*normal;V=-mv.xyz;L=position;
+  gl_Position=projectionMatrix*mv;
+ }`,`
+ varying vec3 N,V,L;uniform float age;
+ void main(){
+  float edge=1.-abs(dot(normalize(N),normalize(V)));
+  float rim=pow(clamp(edge,0.,1.),2.7);
+  float arc=abs(L.y-.12-.017*sin(L.x*23.+age*18.)-.013*sin(L.z*19.));
+  float band=exp(-arc*65.)+.32*exp(-arc*9.);
+  float flare=exp(-age*14.);
+  vec3 red=vec3(1.,.016,.005)*(.095+1.75*rim+.85*band+flare);
+  red+=vec3(1.,.24,.075)*(rim*rim+band*.33)*exp(-age*2.1);
+  gl_FragColor=vec4(red,1.-smoothstep(.08,1.05,age));
+ }`);
+ shellMat.side=T.DoubleSide;shellMat.forceSinglePass=true;
+ c.flash=new T.Mesh(new T.SphereGeometry(1,40,24),shellMat);
+ const shockMat=make(`
+ varying vec2 q;uniform float age;
+ void main(){
+  q=uv*2.-1.;
+  vec4 mv=modelViewMatrix*vec4(0.,0.,0.,1.);
+  mv.xy+=q*(38.+135.*(1.-exp(-age*6.)));
+  gl_Position=projectionMatrix*mv;
+ }`,`
+ varying vec2 q;uniform float age;
+ void main(){
+  float r=length(q),a=exp(-age*4.5);
+  float spark=exp(-abs(q.y)*85.-abs(q.x)*4.)*exp(-age*8.);
+  vec3 glow=vec3(1.,.012,.006)*exp(-r*4.4)*2.7*a;
+  glow+=vec3(1.,.24,.08)*(2.2*spark+3.*exp(-r*r*92.)*exp(-age*8.));
+  gl_FragColor=vec4(glow,1.-smoothstep(.7,1.,r));
+ }`);
+ c.core=new T.Mesh(new T.PlaneGeometry(1,1),shockMat);
+ // Two vertices in time per spark, one for the hot tip and one for its fading wake.
+ const count=batteryGraphics()?180:mobileDevice?430:840;
+ const geo=new T.BufferGeometry(),motion=new Float32Array(count*6),seeds=new Float32Array(count*8);
+ const spin=Math.random()*6.283185;
+ for(let i=0;i<count;i++){
+  const jet=i%11,theta=i%3?spin+jet*2.39996+(Math.random()-.5)*.22:Math.random()*6.283185;
+  const angle=.12+1.33*(i%3?(.5+.39*Math.sin(jet*4.7)+.15*(Math.random()-.5)):Math.random());
+  const speed=48+Math.random()**1.25*175,r=speed*Math.cos(angle);
+  // Keep the low radial spray under a much taller column of rising sparks.
+  // Each jet has its own launch speed and lean, with the brightest tips
+  // living long enough to reach the crest and start falling again.
+  const high=i%7<3;
+  const loft=.5+.5*Math.sin(spin+jet*2.4);
+  const vy=high?158+loft*184+Math.random()*162:speed*Math.sin(angle);
+  const side=high?r*(.40+.42*(1-loft)):r;
+  const life=high?3.1+Math.random()*1.1:.95+Math.random()*3.15;
+  const phase=Math.random()*45,size=1+Math.random()**2*4.7;
+  for(let j=0;j<2;j++){
+   motion.set([side*Math.sin(theta),vy,side*Math.cos(theta)],6*i+3*j);
+   seeds.set([life,phase,size,j],8*i+4*j);
+  }
+ }
+ geo.setAttribute('position',new T.BufferAttribute(motion,3));geo.setAttribute('seed',new T.BufferAttribute(seeds,4));
+ const embersMat=make(`
+ attribute vec4 seed;uniform float age;varying float heat,alpha,tail;
+ void main(){
+  tail=seed.w;
+  float u=age/seed.x,t=max(0.,age-.045*tail-.003*mod(seed.y,14.));
+  float k=(1.-exp(-.92*t))/.92;
+  vec3 q=position*k;
+  float lift=smoothstep(160.,330.,position.y);
+  q.y-=mix(34.,59.,lift)*(t-k)/.92;
+  vec4 eye=modelViewMatrix*vec4(q,1.);
+  float blink=.5+.5*sin(seed.y+age*(14.+mod(seed.y,21.)));
+  heat=clamp(1.-u+.24*lift*(1.-smoothstep(.42,1.,u)),0.,1.);
+  alpha=(.35+.65*blink)*(1.-smoothstep(.42,1.,u))*smoothstep(-1.,4.,q.y)*(1.-.57*tail);
+  gl_PointSize=clamp(seed.z*1480./max(1.,-eye.z),2.6,42.)*(1.-.28*tail);
+  gl_Position=projectionMatrix*eye;
+ }`,`
+ varying float heat,alpha,tail;
+ void main(){
+  vec2 p=gl_PointCoord*2.-1.;float r=dot(p,p);
+  vec3 c=vec3(1.,.025,.004)*exp(-r*4.);
+  c+=mix(vec3(1.,.09,.01),vec3(1.,.83,.52),heat*heat)*exp(-r*15.)*1.85;
+  gl_FragColor=vec4(c,alpha*(1.-smoothstep(.54,1.,r)));
+ }`);
+ c.spray=new T.Points(geo,embersMat);c.blastParts=[c.flash,c.core,c.spray];c.clock=age;
+ for(const m of c.blastParts){m.position.copy(p);m.frustumCulled=false;m.renderOrder=8;scene.add(m);}
+ ruptureFrame(c);
+}
+function ruptureFrame(c){
+ const t=c.age;c.clock.value=t;
+ const r=5+DEATH_PULSE_RADIUS*(1-Math.exp(-4.7*t));
+ c.flash.scale.set(r,r*(.92+.31*(1.-Math.exp(-5*t))),r);c.flash.visible=t<1.06;c.core.visible=t<1.27;
+}
+
 const shieldDustClouds=[];let shieldDustTextures=null,shieldDustNotice='',shieldDustNoticeUntil=-Infinity,shieldDustHaze=0;
 function shieldDustSmooth(a,b,x){const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);}
 function shieldDustShape(age,strength){
@@ -1492,6 +1627,7 @@ function shieldDustRemove(c){
 function shieldDustClear(){
  dustReadyAt=0;dustKickAt=-Infinity;
  for(const c of shieldDustClouds)shieldDustRemove(c);shieldDustClouds.length=0;
+ for(const c of strikeDeathBlasts)shieldDustRemove(c);strikeDeathBlasts.length=0;
  shieldDustNotice='';shieldDustNoticeUntil=-Infinity;shieldDustHaze=0;const overlay=$('shieldDustHaze');if(overlay)overlay.style.opacity='0';
 }
 // Procedural, multilayer turbulent dust texture: no image assets or hard-edged particles.
@@ -1784,6 +1920,11 @@ function shieldDustLit(c){
  return lit;
 }
 function shieldDustPresent(dt,eye=camera){
+ for(let i=strikeDeathBlasts.length-1;i>=0;i--){
+  const c=strikeDeathBlasts[i];c.age+=dt;
+  if(c.age>=4.25){shieldDustRemove(c);strikeDeathBlasts.splice(i,1);}
+  else ruptureFrame(c);
+ }
  const overlay=$('shieldDustHaze'),inside=shieldDustPointDensity(eye.position),target=inside*.63*shieldDustSmooth(.12,.60,chaseTime-dustKickAt);
  shieldDustHaze=damp(shieldDustHaze,target,target>shieldDustHaze?8:6,dt);
  if(overlay){
@@ -2013,7 +2154,7 @@ function finishArrival(dt){
  if(arrivalContact>=.22&&introAge>=ARRIVAL_CHARGE_START+COMBAT_RECOVER_TIME/ARRIVAL_RECOVERY_RATE+1.35){introActive=false;keys.clear();clearTouch();document.body.classList.remove('intro-flight');syncTouch();}
 }
 
-configureWorld(world);reset();prepareOpeningView();function pause(){for(const s of strikes)s.group.visible=false;strikeLightCount.value=0;resetTactical();paused=true;lockRequestPending=false;$('wreckNotice').hidden=true;if(document.pointerLockElement===renderer.domElement)document.exitPointerLock?.();orbitLastX=orbitLastY=null;veil.style.opacity='0';menuPhaseChanged=false;menuPreview=null;boostPending=false;pulsePending=false;paused=true;shotPending=false;photonCancelCharge();searchFade=0;searchLight.intensity=0;searchBeam.visible=false;laserDot.visible=false;clearLaserTrail();clearMouseFlight();$('chaseHud').hidden=$('chaseMarker').hidden=true;selectedWorld=activePhasing?'phasing':world;syncOrbitSpeed();keys.clear();clearTouch();$('overlay').classList.remove('hidden');highlightNav(0,false);showMenu(null);syncTouch();streakCtx.clearRect(0,0,streakW,streakH);}
+configureWorld(world);reset();prepareOpeningView();function pause(){for(const s of strikes)s.group.visible=false;strikeLightCount.value=0;resetTactical();paused=true;lockRequestPending=false;$('wreckNotice').hidden=true;if(document.pointerLockElement===renderer.domElement)document.exitPointerLock?.();orbitLastX=orbitLastY=null;veil.style.opacity='0';menuPhaseChanged=false;menuPreview=null;boostPending=false;pulsePending=false;paused=true;shotPending=false;photonCancelCharge();searchFade=0;searchLight.intensity=0;searchBeam.visible=false;searchBeamMat.uniforms.strength.value=0;laserDot.visible=false;clearLaserTrail();clearMouseFlight();$('chaseHud').hidden=$('chaseMarker').hidden=true;selectedWorld=activePhasing?'phasing':world;syncOrbitSpeed();keys.clear();clearTouch();$('overlay').classList.remove('hidden');highlightNav(0,false);showMenu(null);syncTouch();streakCtx.clearRect(0,0,streakW,streakH);}
 const phaseNames={phasing:'PHASING',azure:'AZURE',desert:'DAY',hybrid:'TWILIGHT',corridor:'NIGHT',penumbra:'PENUMBRA',astral:'SINGULARITY',periapsis:'PERIAPSIS',astralReturn:'SINGULARITY',eclipse:'EVENTIDE',dawn:'DAWN'};let menuSection=null,menuPreview=null,scrollLockUntil=0,scrollTimer=null;
 const worldsEl=$('worlds');
 const navButtons=Array.from($('menuNav').querySelectorAll('button'));let navIndex=0,keyboardMenu=false;
@@ -2243,7 +2384,7 @@ function present(dt,alpha){
   hullMat.uniforms.wreckHeat.value=playerWreck&&!introActive?playerWreckHeat:-1;
   arrivalMotion.copy(renderPos);renderPos.copy(prevPos).lerp(pos,alpha);arrivalMotion.subVectors(renderPos,arrivalMotion);arrivalCarry=introActive?1:damp(arrivalCarry,0,2.6,dt);const visualForm=prevForm+(form-prevForm)*alpha,hs=Math.hypot(vel.x,vel.z),speed=vel.length();ship.position.copy(renderPos);if(pulseMode==='chargeBall'||(playerWreck&&wreckLanded&&wreckCharge>0)){const shake=playerWreck?.40*Math.pow(wreckCharge/COMBAT_RECOVER_TIME,.65):.20*Math.pow(pulseChargeFraction(),.65);ship.position.x+=shake*Math.sin(elapsed*71);ship.position.z+=shake*Math.cos(elapsed*89);ship.position.y+=shake*.5*Math.sin(elapsed*97);}ship.rotation.y=-heading;ship.rotation.z=skimRoll;ship.rotation.x=skimPitch;impactKick*=Math.exp(-dt*10);const squash=impactKick*.055*(1-visualForm);shell.scale.set((1+visualForm*.63)*(1+squash*.45),(1-visualForm*.78)*(1-squash),(1+visualForm*.63)*(1+squash*.45));shell.rotation.set(0,0,0);body.rotation.x=roll*(1-visualForm);hullMat.uniforms.structuresEnabled.value=hasRuins()?1:0;hullMat.uniforms.field.value=gravityBlend;const phase=1-boostLeft/BOOST_DURATION;boostVisual=damp(boostVisual,boostLeft>0?Math.min(1,Math.sin(Math.PI*phase)*.28+.72):0,boostLeft>0?14:5,dt);const pulseFlash=Math.max(0,1-(elapsed-lastPulseAt)/( .65+.65*pulsePower)),chargeGlow=(chargingPulse()||(playerWreck&&wreckLanded&&wreckCharge>0))?(.12+.76*Math.pow(playerWreck?wreckCharge/COMBAT_RECOVER_TIME:pulseChargeFraction(),.75))*(.94+.06*Math.sin(elapsed*17)):0,pulseTarget=Math.max(chargeGlow,Math.pow(pulseFlash,.75)*(.60+.40*pulsePower));pulseVisual=damp(pulseVisual,pulseTarget,pulseTarget>pulseVisual?22:8,dt);const fieldVisual=Math.max(boostVisual,pulseVisual);hullMat.uniforms.boost.value=fieldVisual;// Reuse the existing light: no new lighting pass, shadow map or extra geometry.
   const boostLight=fieldVisual*fieldVisual*(mobileDevice?480:900)*(.36+.64*nightMix.value+.24*duskMix.value);
-  const lit=illuminationOn||chaseRunner===0;illuminationVisual=damp(illuminationVisual,lit&&!introActive?1:0,lit?5.5:4,dt);if(illuminationVisual<.001&&!lit)illuminationVisual=0;const lamp=illuminationVisual*(.65+.35*nightMix.value),bodyLamp=lamp*(1-T.MathUtils.smoothstep(visualForm,.10,.65)),underGap=Math.max(0,renderPos.y-supportHeight(renderPos.x,renderPos.z,renderPos.y-(2.5-1.35*visualForm))),groundLamp=lamp*(1-T.MathUtils.smoothstep(underGap,12,95)),lightLamp=T.MathUtils.lerp(lamp,groundLamp,visualForm);hullMat.uniforms.illumination.value=bodyLamp;lampHalo.visible=bodyLamp>.004;lampHalo.material.opacity=bodyLamp*(.53+.12*nightMix.value);lampHalo.scale.set(17+visualForm*4,15-visualForm*4,1);glow.intensity=damp(glow.intensity,(heavy?2.0:glide?1.3:.65)*(1-nightMix.value*.96)+boostLight+lightLamp*(mobileDevice?2800:4200),10,dt);glow.distance=20+Math.max(fieldVisual*(mobileDevice?42:65),lightLamp*(mobileDevice?80:110));
+  const lit=illuminationOn||chaseRunner===0;illuminationVisual=damp(illuminationVisual,lit&&!introActive?1:0,lit?5.5:4,dt);if(illuminationVisual<.001&&!lit)illuminationVisual=0;const lamp=illuminationVisual*(.65+.35*nightMix.value),bodyLamp=lamp*(1-T.MathUtils.smoothstep(visualForm,.10,.65)),underGap=Math.max(0,renderPos.y-supportHeight(renderPos.x,renderPos.z,renderPos.y-(2.5-1.35*visualForm))),groundLamp=lamp*searchDarkness()*(1-T.MathUtils.smoothstep(underGap,12,95)),lightLamp=T.MathUtils.lerp(lamp,groundLamp,visualForm);hullMat.uniforms.illumination.value=bodyLamp;lampHalo.visible=bodyLamp>.004;lampHalo.material.opacity=bodyLamp*(.53+.12*nightMix.value);lampHalo.scale.set(17+visualForm*4,15-visualForm*4,1);glow.intensity=damp(glow.intensity,(heavy?2.0:glide?1.3:.65)*(1-nightMix.value*.96)+boostLight+lightLamp*(mobileDevice?2800:4200),10,dt);glow.distance=20+Math.max(fieldVisual*(mobileDevice?42:65),lightLamp*(mobileDevice?80:110));
   const boostBtn=$('touchBoost');if(touchEnabled){boostBtn.classList.toggle('cooling',(glide?boostCooldown>0:ballBoostStage()>=2)&&boostLeft<=0);boostBtn.classList.toggle('boosting',boostLeft>0);$('touchPulse').classList.toggle('cooling',pulseCooldown>0&&!pulseMode);$('touchPulse').classList.toggle('boosting',!!pulseMode);$('touchPulse').style.setProperty('--pulse-charge',`${100*pulseChargeFraction()}%`);}
   const renderBottom=renderPos.y-(2.5-1.35*visualForm),ground=supportHeight(renderPos.x,renderPos.z,renderBottom),clearance=renderPos.y-ground;
    // Contact shadow becomes broader and lighter in flight; light direction gives a modest projected offset.
@@ -2370,7 +2511,7 @@ function strikePlan(s){
   const spread=STRIKE_RADIUS/166;u*=spread;v*=spread;
   const x=s.p.x+u*Math.cos(bearing)-v*Math.sin(bearing),z=s.p.z+v*Math.cos(bearing)+u*Math.sin(bearing);
   const roof=strikeRoof(x,z),p=new T.Vector3(x,strikeHeight(x,z,roof),z),angle=spin+.73*i;
-  return {p,roof,at,heavy:j===0,final,spin:angle,lean:strikeLean(p,angle),fired:false,called:false,fx:null};
+  return {p,roof,at,heavy:j===0,final,lens:(j===8||j===15)&&Math.random()<.66,spin:angle,lean:strikeLean(p,angle),fired:false,called:false,fx:null};
  });
 }
 // Keep a small pool of irregular jet clusters. Each hit also has its own
@@ -2519,13 +2660,44 @@ function strikeDraw(s,b,t){
  if(f.flare.visible){
   const arrival=1;
   f.flare.position.y=6+12*a;f.core.position.y=5;
-  f.flare.material.opacity=Math.min(1,flash*1.45,arrival);
+  const flicker=.74+.26*Math.sin(a*37+b.spin*2)*Math.sin(a*21+b.spin);
+  f.flare.material.rotation=b.spin+a*2.1;f.core.material.rotation=.06*Math.sin(a*14+b.spin);
+  f.flare.material.opacity=Math.min(1,flash*1.45*flicker,arrival);
   f.core.material.opacity=Math.min(1,flash*1.7,arrival);
   f.flare.scale.setScalar((132+220*(1-Math.exp(-a*9)))*amp);
-  f.core.scale.set(245*amp,54*amp,1);
+  f.core.scale.set((190+55*Math.sin(a*13+b.spin))*amp,(38+16*Math.exp(-a*9))*amp,1);
  }
 }
+// The destruction pulse inherits the strike's credit and respects the same
+// teams and physical cover. Only direct artillery kills create pulses.
+function strikeDeathPulse(origin,s,victim){
+ const c={age:0,puffs:[]};
+ ruptureFX(c,origin);strikeDeathBlasts.push(c);
+ if(strikeDeathBlasts.length>16)shieldDustRemove(strikeDeathBlasts.shift());
+ combatSpatialSound(origin,'strikeEchoBurst');
+ const blastCover=strikeRoof(origin.x,origin.z),above=blastCover&&origin.y>=blastCover.ceiling+blastCover.thickness;
+ const apply=(actor,card,p,v)=>{
+  if(!strikeHostile(s,card)||actor===victim||p.distanceTo(origin)>=DEATH_PULSE_RADIUS)return;
+  const r=strikeRoof(p.x,p.z);
+  if(r!==blastCover||(r&&((p.y>=r.ceiling+r.thickness)!==above)))return;
+  if(hasRuins())for(const box of boxes)if(photonBoxTime(origin,p,box)<.98)return;
+  const delta=p.clone().sub(origin),d=delta.length(),f=1-d/DEATH_PULSE_RADIUS;
+  if(d<.01)delta.set(0,1,0);else delta.multiplyScalar(1/d);
+  v.x+=delta.x*(32+94*f);v.z+=delta.z*(32+94*f);v.y=Math.max(v.y,(38+70*f));
+  const power=.20+.22*f;
+  if(actor==='player'){
+   grounded=false;pos.y+=.15;prevPos.copy(pos);impactKick=Math.max(impactKick,.3*f);
+   combatDamagePlayer(power,delta,s.credit.card.team,s.credit);
+  }else{
+   actor.ground=false;actor.p.y+=.15;actor.bump=.45;actor.shieldChargingActive=false;actor.shieldCharging=0;actor.aiBurst=null;
+   combatDamageEcho(actor,power,delta,delta,s.credit.card===pilotCard,s.credit.card.team,s.credit);
+  }
+ };
+ for(const a of [...chaseActors])apply(a,a.card,a.p,a.v);
+ if(!playerWreck&&playerRecoverGrace<=0)apply('player',pilotCard,pos,vel);
+}
 function salvoImpact(s,b){
+ const destroyed=[];
  const p=b.p,d=pos.distanceTo(p),down=new T.Vector3(0,-1,0),owner=s.credit.card;
  combatSpatialSound(p,b.final?'strikeCollapse':b.heavy?'strikeFinal':'strikeHit');
  strikeShake=Math.max(strikeShake,(1-T.MathUtils.smoothstep(d,28,520))*(b.final?1.55:b.heavy?1.17:.78));
@@ -2542,11 +2714,15 @@ function salvoImpact(s,b){
   // A close hit breaks a full shield. A separate hit is still required for a kill.
   const direct=Math.hypot(q.x-p.x,q.z-p.z)<68;
   const damage=direct?1:(b.heavy?.94:.77);
-  if(actor==='player')combatDamagePlayer(damage,up,owner.team,s.credit);
-  else combatDamageEcho(actor,damage,up,down,owner===pilotCard,owner.team,s.credit);
+  const death=actor==='player'?playerShield<=1e-6:(actor.shield??1)<=1e-6;
+  const center=death?q.clone():null;
+  if(actor==='player')combatDamagePlayer(damage,up,owner.team,s.credit,true);
+  else combatDamageEcho(actor,damage,up,down,owner===pilotCard,owner.team,s.credit,true);
+  if(death&&(actor==='player'?playerWreck:!chaseActors.includes(actor)))destroyed.push([center,actor]);
  }
  for(const a of [...chaseActors])hit(a,a.card,a.p);
  if(!playerWreck&&playerRecoverGrace<=0)hit('player',pilotCard,pos);
+ for(const [center,victim] of destroyed)strikeDeathPulse(center,s,victim);
 }
 function salvoTick(dt){
  if(!strikeMode())return;
@@ -2937,7 +3113,11 @@ function aiNightMemory(m,now){return now-(m.revealedAt??-Infinity)<=(m.locked?AI
 // V163: decorative spotlight brightness is not a visibility test. Use the continuously blended scene lighting.
 function aiAmbientLight(hemiPower,sunPower){return .65*hemiPower+.35*sunPower;}
 // Twilight and Eventide have usable daylight even when the sun is behind the lens.
-function aiIsDark(){return nightMix.value>.55&&aiAmbientLight(hemi.intensity,sun.intensity)<.76;}
+function aiIsDark(){
+ // Manual phase changes update the HUD before the old sky finishes fading.
+ if(transition&&transition.to.night<=.55)return false;
+ return nightMix.value>.55&&aiAmbientLight(hemi.intensity,sun.intensity)<.76;
+}
 function aiTargetGlowing(t){if(t==='player')return (glide&&!grounded)||illuminationOn||illuminationVisual>.07||boostLeft>0||boostVisual>.08||chargingPulse()||pulseVisual>.08||elapsed-lastPulseAt<.65||playerShieldCharging||shotCharge>0||shotFlash>0||chaseTime-playerNightShotAt<1.2||(playerShieldFlash||0)>.12;return !!t&&((t.glide&&!t.ground)||t.boost>0||t.fx.field>.08||t.fx.pulse>.08||t.shieldChargingActive||!!t.aiBurst||chaseTime-(t.aiNightShotAt??-Infinity)<1.2||(t.shieldFlash||0)>.12);}
 function aiBeamHits(a,p){if(!a.aiScanOn||!a.aiScanDir||!a.glide||a.ground||a.teamRetreat||a.huntQuiet||a.aiTrack?.locked)return false;const dx=p.x-a.p.x,dy=p.y-a.p.y,dz=p.z-a.p.z,d=Math.hypot(dx,dy,dz);return d>8&&d<=AI_SCAN_RANGE&&(dx*a.aiScanDir.x+dy*a.aiScanDir.y+dz*a.aiScanDir.z)>=d*Math.cos(aiScanAngle());}
 function aiNightEvidence(a,t,p,d){return d<=28||aiTargetGlowing(t)||aiBeamHits(a,p);}
@@ -3022,7 +3202,7 @@ function aiSearchFrame(dt){
  const on=air&&a.aiScanOn&&aiSearchIntent(a)&&!locked&&!!a.aiScanDir;a.aiLamp=on?damp(a.aiLamp||0,1,3.5,dt):0;
  if(on&&a.aiScanDir&&a.aiLamp>.015){const hits=aiBeamHits(a,pos)&&aiLineClear(a.p,pos);candidates.push({a,dir:a.aiScanDir,dist:AI_SCAN_RANGE,score:a.p.distanceToSquared(pos)-(hits?1e9:0)});if(hits&&hostileToPlayer(a)){const level=Math.min(1,a.aiLamp*(1-.65*T.MathUtils.smoothstep(a.p.distanceTo(pos),80,AI_SCAN_RANGE))*(huntMode(activePlayMode)?1.25:1));if(level>playerScan){playerScan=level;scanSource=a.p;}}}
  if(locked){const level=.85*(1-.25*T.MathUtils.smoothstep(dist,600,1150));const dir=a.p.clone().sub(actual).normalize();if(t==='player'){if(level>playerLevel){playerLevel=level;aiPlayerSource.copy(a.p);aiPlayerAim.copy(dir);}}else{const u=t.mat.uniforms;const shielded=(t.shield??1)>1e-6;if(shielded&&level>(t.shieldLight||0)){t.shieldLight=level;if(!t.shieldLightDir)t.shieldLightDir=new T.Vector3();t.shieldLightDir.copy(dir);}else if(!shielded&&level>u.laserHit.value){u.laserHit.value=level;u.searchSource.value.copy(a.p);u.laserPoint.value.copy(actual).addScaledVector(dir,2.5*(1+t.form*.35));}}}}
- candidates.sort((a,b)=>a.score-b.score);const dark=searchDarkness(nightMix.value,duskMix.value,sky.material.uniforms.dayLens.value);for(let i=0;i<Math.min(candidates.length,batteryGraphics()?1:3);i++){const {a,dir,dist}=candidates[i],m=aiBeamSlot(i),length=Math.min(dist,searchSurfaceDistance(a.p,dir,dist),shieldDustBeamDistance(a.p,dir,dist));if(length<8)continue;const angle=aiScanAngle(),radius=length*Math.tan(angle);m.position.copy(a.p).addScaledVector(dir,length*.5);m.quaternion.setFromUnitVectors(searchUp,dir.clone().negate());m.scale.set(radius,length,radius);m.material.uniforms.strength.value=a.aiLamp*(.045+.095*dark);m.visible=true;const light=aiSpotPool[i];light.position.copy(a.p);light.target.position.copy(a.p).addScaledVector(dir,length);light.target.updateMatrixWorld();light.angle=angle;light.distance=Math.min(AI_SCAN_RANGE,length+35);light.intensity=a.aiLamp*dark*(batteryGraphics()?95000:175000)*(huntMode(activePlayMode)?1.75:1);}
+ candidates.sort((a,b)=>a.score-b.score);const dark=searchDarkness();for(let i=0;i<Math.min(candidates.length,batteryGraphics()?1:3);i++){const {a,dir,dist}=candidates[i],m=aiBeamSlot(i),length=Math.min(dist,searchSurfaceDistance(a.p,dir,dist),shieldDustBeamDistance(a.p,dir,dist));if(length<8)continue;const angle=aiScanAngle(),radius=length*Math.tan(angle);m.position.copy(a.p).addScaledVector(dir,length*.5);m.quaternion.setFromUnitVectors(searchUp,dir.clone().negate());m.scale.set(radius,length,radius);m.material.uniforms.strength.value=a.aiLamp*(.045+.095*dark);m.visible=true;const light=aiSpotPool[i];light.position.copy(a.p);light.target.position.copy(a.p).addScaledVector(dir,length);light.target.updateMatrixWorld();light.angle=angle;light.distance=Math.min(AI_SCAN_RANGE,length+35);light.intensity=a.aiLamp*dark*(batteryGraphics()?95000:175000)*(huntMode(activePlayMode)?1.75:1);}
  aiPlayerLight=damp(aiPlayerLight,playerLevel,playerLevel>aiPlayerLight?3.5:8,dt);hullMat.uniforms.searchHit.value=active&&!playerWreck?playerScan:0;if(scanSource)hullMat.uniforms.searchSource.value.copy(scanSource);if(playerLevel>.01)hullMat.uniforms.searchSource.value.copy(aiPlayerSource);hullMat.uniforms.laserHit.value=active&&playerShield<=1e-6?aiPlayerLight:0;hullMat.uniforms.laserPoint.value.copy(pos).addScaledVector(aiPlayerAim,2.5*(1+form*.35));
 }
 function chaseUpdateLights(dt){
@@ -3541,7 +3721,7 @@ function huntDecision(a){if(isCoop()&&!hostileToPlayer(a)){coopAllyDecision(a);r
  a.huntLamp=false;
  if(phase>=a.huntCall){a.huntCall=phase+8+style*2;if(!quiet)chaseEvent(a,'morph');}
 }
-function huntCapture(hit,a=huntTarget(),impactDir=null,playerCredit=true,sourceTeam=playerCredit&&isTeamBattle()?0:null,credit=playerCredit?pilotCard?.life:null){if(!a||!chaseActors.includes(a))return;arenaFrag(a,credit);scoreTeamKill(sourceTeam,a.team);if(factionMode()&&a.team===0)playerCredit=false;const wasLocked=huntCamLocked&&a===huntTarget();const p=a.p.clone(),v=a.v.clone();huntCallerDestroyed(a,p);if(isCoop()&&a.team===0)coopWingReturns.set(a.teamSlot,chaseTime+25);if(hit){const recoil=24+Math.min(22,Math.hypot(vel.x-v.x,vel.z-v.z)*.12);vel.x+=hit.nx*recoil;vel.z+=hit.nz*recoil;vel.y+=Math.max(8,hit.ny*recoil);grounded=false;playerBump=.62;impactKick=Math.max(impactKick,.8);boostLeft=0;boostPending=false;boostSequence++;}combatWreck(a,impactDir,playerCredit,sourceTeam,credit);chaseDispose(a);chaseActors.splice(chaseActors.indexOf(a),1);chaseActors.forEach((actor,i)=>actor.id=i+1);chaseActiveCount=chaseActors.length;if(huntTracked===a){huntTracked=null;huntCamLocked=false;}if(wasLocked||!chaseActors.length){shotPending=false;photonCancelCharge();}if(playerCredit){energy=Math.min(1,energy+.50);huntCaptures++;}else if(isFFA())ffaOtherKills++;if(!isFFA()&&hostileToPlayer(a))huntAdvanceWave(a.huntGuide);if(isTeamBattle()){if(!isTeamElimination())teamQueue(a.team,a.teamSlot,5);}else if(isFFA())ffaRespawn=Math.max(ffaRespawn,5);else if(!isCoop()&&hostileToPlayer(a))huntNextScoutAt=Math.max(huntNextScoutAt,chaseTime+35);huntStartNova(p,v);if(wasLocked)resetHuntCamera();if(playerCredit){if(onSurfaceSand(pos.x,pos.z,pos.y-(2.5-1.35*form)))sandBlast(1);energyNotice('CAPTURED · +50% ENERGY');}}
+function huntCapture(hit,a=huntTarget(),impactDir=null,playerCredit=true,sourceTeam=playerCredit&&isTeamBattle()?0:null,credit=playerCredit?pilotCard?.life:null,artillery=false){if(!a||!chaseActors.includes(a))return;arenaFrag(a,credit);scoreTeamKill(sourceTeam,a.team);if(factionMode()&&a.team===0)playerCredit=false;const wasLocked=huntCamLocked&&a===huntTarget();const p=a.p.clone(),v=a.v.clone();huntCallerDestroyed(a,p);if(isCoop()&&a.team===0)coopWingReturns.set(a.teamSlot,chaseTime+25);if(hit){const recoil=24+Math.min(22,Math.hypot(vel.x-v.x,vel.z-v.z)*.12);vel.x+=hit.nx*recoil;vel.z+=hit.nz*recoil;vel.y+=Math.max(8,hit.ny*recoil);grounded=false;playerBump=.62;impactKick=Math.max(impactKick,.8);boostLeft=0;boostPending=false;boostSequence++;}combatWreck(a,impactDir,playerCredit,sourceTeam,credit);chaseDispose(a);chaseActors.splice(chaseActors.indexOf(a),1);chaseActors.forEach((actor,i)=>actor.id=i+1);chaseActiveCount=chaseActors.length;if(huntTracked===a){huntTracked=null;huntCamLocked=false;}if(wasLocked||!chaseActors.length){shotPending=false;photonCancelCharge();}if(playerCredit){energy=Math.min(1,energy+.50);huntCaptures++;}else if(isFFA())ffaOtherKills++;if(!isFFA()&&hostileToPlayer(a))huntAdvanceWave(a.huntGuide);if(isTeamBattle()){if(!isTeamElimination())teamQueue(a.team,a.teamSlot,5);}else if(isFFA())ffaRespawn=Math.max(ffaRespawn,5);else if(!isCoop()&&hostileToPlayer(a))huntNextScoutAt=Math.max(huntNextScoutAt,chaseTime+35);if(!artillery)huntStartNova(p,v);if(wasLocked)resetHuntCamera();if(playerCredit){if(onSurfaceSand(pos.x,pos.z,pos.y-(2.5-1.35*form)))sandBlast(1);energyNotice('CAPTURED · +50% ENERGY');}}
 function huntClearNova(){if(!huntNova)return;for(const o of huntNova.objects){scene.remove(o);o.material.dispose();if(o.geometry&&!o.isSprite)o.geometry.dispose();}huntNova=null;if(chaseFieldLight)chaseFieldLight.intensity=0;if(chaseBeaconLight)chaseBeaconLight.intensity=0;}
 // V139: responsive direct sound; distance is communicated by air absorption and shared echoes.
 function combatAcoustics(dist,shield){
@@ -3555,7 +3735,43 @@ function combatAcoustics(dist,shield){
 const echoVoices=new Map();
 // Seeded air turbulence, divided into broad, non-resonant bands. No tuned
 // oscillators in the ground impact, the final blast, or the wind-up.
+// Cached pressure front, turbulent air and two dispersed reflections.
+// Keep the attack broadband so a distant blast still cuts through the wind.
+function rupturePCM(){
+ const rate=24000,len=Math.ceil(rate*4.8),data=new Float32Array(len);
+ const {exp,sin,tanh,abs,max,min}=Math;
+ let seed=719341;
+ const noise=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/2147483648-1;};
+ let dc=0,deep=0,throat=0,mid=0,rip=0,flutter=0,swell=0,shock=0,drift=0,high=0;
+ for(let i=0;i<len;i++){
+  const t=i/rate,w=noise();
+  high+=.72*(w-high);rip+=.32*(high-rip);mid+=.145*(rip-mid);
+  throat+=.063*(mid-throat);deep+=.021*(throat-deep);dc+=.008*(deep-dc);
+  flutter+=.006*(noise()-flutter);swell+=.001*(noise()-swell);
+  const opening=(1-exp(-t*380)),crack=opening*exp(-t*14),body=(1-exp(-t*58))*exp(-t*1.92);
+  const back=.64*exp(-abs(t-.145)*13)+.54*exp(-abs(t-.32)*10)+.31*exp(-abs(t-.56)*9)+.18*exp(-abs(t-.94)*7);
+  const gust=max(.5,min(1.55,1+flutter*3+swell*9));
+  const air=(high-rip)*.76*crack+(rip-mid)*(.65*crack+.36*body+.17*back);
+  const roll=(mid-throat)*2.8+(throat-deep)*4.1+(deep-dc)*11;
+  shock+=6.283185*(37+127*exp(-t*34)+24*exp(-t*7)+flutter*44)/rate;
+  const v=tanh(air*1.4+roll*gust*(body+.59*back)+sin(shock)*opening*exp(-t*7.3)*.69);
+  drift+=.006*(v-drift);
+  data[i]=.85*(v-drift)*min(1,t*800);
+ }
+ // Reflections are darker and more spread out than the initial shock.
+ const dry=data.slice();
+ for(const [delay,amp,cut] of [[.82,.31,.17],[1.49,.20,.1],[2.19,.10,.06]]){
+  let tap=0;const shift=Math.round(delay*rate);
+  for(let i=shift;i<len;i++){
+   tap+=(dry[i-shift]-tap)*cut;
+   data[i]+=amp*tap;
+  }
+ }
+ for(let i=0;i<len;i++)data[i]=.97*tanh(1.23*data[i])*min(1,(len-i)/3300);
+ return {rate,data};
+}
 function echoPCM(kind,variant=0){
+ if(kind==='strikeEchoBurst')return rupturePCM();
  const rate=24000,tau=2*Math.PI;
  const dive=kind==='strikeDive',wind=kind==='strikeWindup',final=kind==='strikeCollapse',heavy=kind==='strikeFinal';
  const duration=dive?.205:wind?1.04:final?3.28:heavy?2.04:1.42;
@@ -3657,7 +3873,7 @@ function echoBuffer(kind){
 function combatSpatialSound(p,kind){
  if(!audio||!master||soundMuted||paused||audio.state!=='running')return;
  // Use the craft, not the offset cinematic camera, as the acoustic listener.
- const impact=kind==='strikeHit'||kind==='strikeFinal'||kind==='strikeCollapse';
+ const impact=kind==='strikeHit'||kind==='strikeFinal'||kind==='strikeCollapse'||kind==='strikeEchoBurst';
  const rel=p.clone().sub(pos),dist=rel.length();if(dist>(impact?5200:3200))return;
  const energyEmpty=kind==='energyEmpty',shieldBreak=kind==='shieldBreak',shield=kind==='shield'||shieldBreak,ac=combatAcoustics(dist,shield||energyEmpty);
  if(kind.startsWith('strike')){
@@ -3665,10 +3881,16 @@ function combatSpatialSound(p,kind){
   ac.delay+=.34*far;
   if(impact){
    // Keep the rolling tail clear at range and let the sand hiss fall away.
-   ac.level=(1-T.MathUtils.smoothstep(dist,3600,5200))/(1+Math.pow(dist/940,1.2));
+   ac.level=(1-T.MathUtils.smoothstep(dist,4200,5200))/(1+Math.pow(dist/1250,1.05))*(1+.6*far);
    ac.delay+=.46*T.MathUtils.smoothstep(dist,1400,5000);
    ac.dry=1-.23*far;ac.wet=.32+.94*far;
    ac.cutoff=Math.max(790,ac.cutoff);
+   if(kind==='strikeEchoBurst'){
+    ac.level=(1-T.MathUtils.smoothstep(dist,4200,5200))/(1+Math.pow(dist/2210,1.22));
+    ac.cutoff=Math.max(1230,ac.cutoff);
+    ac.wet=.56+.62*far;ac.dry=1-.12*far;
+    ac.delay+=.052;
+   }
   }else{
    ac.level*=1+.84*far;ac.dry*=1-.32*far;ac.wet*=1+.39*far;ac.cutoff*=1-.13*far;
   }
@@ -3686,8 +3908,8 @@ function combatSpatialSound(p,kind){
   if(impact||kind==='strikeDive'||kind==='strikeWindup'){
    const voice=audio.createBufferSource(),level=audio.createGain();
    voice.buffer=echoBuffer(kind);
-   voice.playbackRate.value=kind==='strikeDive'?drift:kind==='strikeHit'?1+1.6*(drift-1):1;
-   level.gain.value=kind==='strikeDive'?.68:kind==='strikeCollapse'?.82:kind==='strikeWindup'?.66:kind==='strikeFinal'?.64:.52;
+   voice.playbackRate.value=kind==='strikeEchoBurst'?.955*drift:kind==='strikeDive'?drift:kind==='strikeHit'?1+1.6*(drift-1):1;
+   level.gain.value=kind==='strikeEchoBurst'?1.16:kind==='strikeDive'?.68:kind==='strikeCollapse'?.82:kind==='strikeWindup'?.66:kind==='strikeFinal'?.64:.52;
    voice.connect(level);level.connect(bus);remaining++;
    voice.onended=()=>{voice.disconnect();level.disconnect();cleanup();};
    voice.start(t);return;
@@ -3933,8 +4155,8 @@ function combatClearWrecks(){for(const w of combatWrecks){scene.remove(w.mesh);w
 function combatReset(){resetTactical();shieldDustClear();playerNightShotAt=-Infinity;aiPlayerLight=0;hullMat.uniforms.searchHit.value=0;hullMat.uniforms.laserHit.value=0;for(const m of aiBeamPool)m.visible=false;clearShieldFizz();playerWreckHeat=-1;hullMat.uniforms.wreckHeat.value=-1;combatClearWrecks();playerShield=1;playerShieldFlash=0;playerShieldBreak=0;playerShieldCharging=false;playerRecoverGrace=0;if(playerWreck){playerWreck=false;energy=1;pos.y=supportHeight(pos.x,pos.z,Infinity)+2.5;prevPos.copy(pos);vel.set(0,0,0);grounded=true;}wreckCharge=0;wreckLanded=false;$('wreckNotice').hidden=true;}
 // V127: ball form is more vulnerable; flight keeps its original shield strength.
 function combatDamageValue(shield,amount,isGliding){return {dead:shield<=1e-6,shield:Math.max(0,shield-amount*(isGliding?1:COMBAT_BALL_DAMAGE_MULTIPLIER))};}
-function combatDamageEcho(a,amount,dir,impactDir=null,playerCredit=true,sourceTeam=playerCredit&&isTeamBattle()?0:null,credit=playerCredit?pilotCard?.life:null){if((isTeamBattle()&&teamRoundResult!==null)||!chaseActors.includes(a))return;const before=a.shield??1,hit=combatDamageValue(before,amount,a.glide);if(hit.dead){huntCapture(null,a,impactDir,playerCredit,sourceTeam,credit);return;}a.shield=hit.shield;a.aiLastDamage=chaseTime;const broken=before>1e-6&&hit.shield<=1e-6;if(broken){a.shieldBreak=1;shieldFizz(a.p,a.v,dir);if(a.shieldMesh)a.shieldMesh.material.uniforms.charge.value=0;}try{combatSpatialSound(a.p,broken?'shieldBreak':'shield');}catch{}a.shieldFlash=broken?0:1;a.shieldHitStrength=combatShieldStrength(before);a.shieldHitDir=(dir||pos.clone().sub(a.p)).clone().normalize();a.huntHitAt=elapsed;if(!a.huntRole)a.huntRole='prey';}
-function combatDamagePlayer(amount,dir,sourceTeam=null,credit=null){if((isTeamBattle()&&teamRoundResult!==null)||playerWreck||playerRecoverGrace>0)return;const before=playerShield,hit=combatDamageValue(before,amount,glide);if(hit.dead){scoreTeamKill(sourceTeam,0);combatDisablePlayer(credit);return;}playerShield=hit.shield;const broken=before>1e-6&&hit.shield<=1e-6;if(broken){playerShieldBreak=1;shieldFizz(pos,vel,dir);playerShieldMesh.material.uniforms.charge.value=0;}try{combatSpatialSound(pos,broken?'shieldBreak':'shield');}catch{}playerShieldFlash=broken?0:1;playerShieldHitStrength=combatShieldStrength(before);playerShieldHitDir.copy(dir||up).normalize();impactKick=Math.max(impactKick,.35);}
+function combatDamageEcho(a,amount,dir,impactDir=null,playerCredit=true,sourceTeam=playerCredit&&isTeamBattle()?0:null,credit=playerCredit?pilotCard?.life:null,artillery=false){if((isTeamBattle()&&teamRoundResult!==null)||!chaseActors.includes(a))return;const before=a.shield??1,hit=combatDamageValue(before,amount,a.glide);if(hit.dead){huntCapture(null,a,impactDir,playerCredit,sourceTeam,credit,artillery);return;}a.shield=hit.shield;a.aiLastDamage=chaseTime;const broken=before>1e-6&&hit.shield<=1e-6;if(broken){a.shieldBreak=1;shieldFizz(a.p,a.v,dir);if(a.shieldMesh)a.shieldMesh.material.uniforms.charge.value=0;}try{combatSpatialSound(a.p,broken?'shieldBreak':'shield');}catch{}a.shieldFlash=broken?0:1;a.shieldHitStrength=combatShieldStrength(before);a.shieldHitDir=(dir||pos.clone().sub(a.p)).clone().normalize();a.huntHitAt=elapsed;if(!a.huntRole)a.huntRole='prey';}
+function combatDamagePlayer(amount,dir,sourceTeam=null,credit=null,artillery=false){if((isTeamBattle()&&teamRoundResult!==null)||playerWreck||playerRecoverGrace>0)return;const before=playerShield,hit=combatDamageValue(before,amount,glide);if(hit.dead){scoreTeamKill(sourceTeam,0);combatDisablePlayer(credit,artillery);return;}playerShield=hit.shield;const broken=before>1e-6&&hit.shield<=1e-6;if(broken){playerShieldBreak=1;shieldFizz(pos,vel,dir);playerShieldMesh.material.uniforms.charge.value=0;}try{combatSpatialSound(pos,broken?'shieldBreak':'shield');}catch{}playerShieldFlash=broken?0:1;playerShieldHitStrength=combatShieldStrength(before);playerShieldHitDir.copy(dir||up).normalize();impactKick=Math.max(impactKick,.35);}
 function combatBump(a,hit){if((isTeamBattle()&&teamRoundResult!==null)||!hostileToPlayer(a)||(a.shieldCD||0)>0)return;a.shieldCD=.75;const vulnerable=(a.shield??1)<=1e-6;if(vulnerable){huntCapture(hit,a);return;}const n=new T.Vector3(hit.nx,hit.ny,hit.nz);combatDamageEcho(a,1/3,n);if(a.huntHostile)combatDamagePlayer(1/3,n.clone().negate(),isTeamBattle()?a.team:null,a.card?.life);}
 // V135: disabled Echoes keep their momentum, collide at the fixed physics rate,
 // and can transfer one normal combat hit to another craft on a fast impact.
@@ -4010,7 +4232,7 @@ function combatWreckStep(dt){
   if(w.sink>12||w.age>35){const i=combatWrecks.indexOf(w);if(i>=0){scene.remove(w.mesh);w.mesh.material.dispose();combatWrecks.splice(i,1);}}
  }
 }
-function combatDisablePlayer(credit=null){if(playerWreck)return;arenaFrag('player',credit);if(isFFA())ffaDeaths++;playerWreckHeat=1;playerWreck=true;wreckNoticeAge=0;clearMouseFlight();playerShield=0;playerShieldFlash=0;energy=0;wreckCharge=0;wreckLanded=false;setIlluminationRecovery(false);setIllumination(false);illuminationVisual=0;setGlideLatch(false);glide=false;heavy=false;boostLeft=0;boostPending=false;boostSequence++;pulseMode='';pulsePending=false;pulseCharge=0;photonCancelCharge();resetHuntCamera();huntStartNova(pos.clone(),vel.clone());vel.multiplyScalar(.35);if(!isTeamBattle())for(const a of chaseActors){a.huntHostile=false;a.huntRole=null;a.huntAttackLost=0;a.huntHitAt=-Infinity;a.huntFireCD=3;} }
+function combatDisablePlayer(credit=null,artillery=false){if(playerWreck)return;arenaFrag('player',credit);if(isFFA())ffaDeaths++;playerWreckHeat=1;playerWreck=true;wreckNoticeAge=0;clearMouseFlight();playerShield=0;playerShieldFlash=0;energy=0;wreckCharge=0;wreckLanded=false;setIlluminationRecovery(false);setIllumination(false);illuminationVisual=0;setGlideLatch(false);glide=false;heavy=false;boostLeft=0;boostPending=false;boostSequence++;pulseMode='';pulsePending=false;pulseCharge=0;photonCancelCharge();resetHuntCamera();if(!artillery)huntStartNova(pos.clone(),vel.clone());vel.multiplyScalar(.35);if(!isTeamBattle())for(const a of chaseActors){a.huntHostile=false;a.huntRole=null;a.huntAttackLost=0;a.huntHitAt=-Infinity;a.huntFireCD=3;} }
 function wreckPlayerStep(dt){if(playerWreckHeat>=0)playerWreckHeat=coolWreckHeat(playerWreckHeat,dt,wreckLanded);prevPos.copy(pos);prevForm=form;elapsed+=dt;form=damp(form,0,8,dt);glide=false;heavy=false;energy=0;playerShield=0;boostLeft=0;boostPending=false;pulsePending=false;pulseMode='';if(!wreckLanded){vel.y-=118*dt;vel.x*=Math.exp(-2.2*dt);vel.z*=Math.exp(-2.2*dt);pos.addScaledVector(vel,dt);const floor=supportHeight(pos.x,pos.z,pos.y-2.5);if(pos.y<=floor+2.5){pos.y=floor+2.5;wreckFloor=floor;vel.set(0,0,0);wreckLanded=true;grounded=true;}}else{const floor=wreckFloor;const sink=onSurfaceSand(pos.x,pos.z,floor)?-.45:2.5;pos.y=damp(pos.y,floor+sink,1.5,dt);vel.set(0,0,0);if(isTeamElimination()){wreckCharge=0;return;}wreckCharge=introActive?Math.min(COMBAT_RECOVER_TIME,wreckCharge+ARRIVAL_RECOVERY_RATE*Math.max(0,Math.min(dt,introAge-ARRIVAL_CHARGE_START))):chargeHeld()?Math.min(COMBAT_RECOVER_TIME,wreckCharge+dt):Math.max(0,wreckCharge-dt*2);if(wreckCharge>=COMBAT_RECOVER_TIME-1e-8){playerWreckHeat=-1;playerWreck=false;wreckLanded=false;wreckCharge=0;energy=1;playerShield=1;playerShieldFlash=0;playerShieldBreak=0;playerShieldCharging=false;playerRecoverGrace=5;form=prevForm=0;pos.y=floor+2.5;prevPos.copy(pos);grounded=true;pulsePending=false;pulseCooldown=0;boostCooldown=.6;keys.delete('KeyQ');pulsePointer=null;$('touchPulse').classList.remove('held');if(!isTeamBattle())for(const a of chaseActors){a.huntRole=null;a.huntHostile=false;a.huntAttackLost=0;a.huntHitAt=-Infinity;a.huntFireCD=5;}resetHuntCamera();if(isTeamBattle())energyNotice('BACK IN BATTLE');pulseMode='chargeBall';pulseCharge=BALL_RECHARGE_CHARGE;releasePulse();}}}
 function combatPresent(dt){shieldFizzPresent(dt);const hunt=activeGameMode==='hunt';$('shieldHud').hidden=!hunt;const charging=hunt&&!playerWreck&&!introActive&&playerShieldCharging&&pulseMode==='chargeBall'&&chargeHeld()&&grounded&&!glide&&playerShield<1&&shieldHoldGain<SHIELD_CHARGE_MAX;const exposed=hunt&&!playerWreck&&!introActive&&playerShield<=1e-6;const shieldWidth=(playerShield*100)+'%',shieldText=exposed?'0% · EXPOSED':Math.round(playerShield*100)+'%';$('shieldHud').classList.toggle('exposed',exposed);$('shieldHud').classList.toggle('recharging',charging);if($('shieldCharge').style.width!==shieldWidth)$('shieldCharge').style.width=shieldWidth;if($('shieldValue').textContent!==shieldText)$('shieldValue').textContent=shieldText;wreckNoticeAge=playerWreck&&!introActive?wreckNoticeAge+dt:0;$('wreckNotice').hidden=!playerWreck||introActive||wreckNoticeAge<2;$('wreckPrompt').textContent=isTeamElimination()?'ROUND RESTARTING':wreckLanded?(touchEnabled?'HOLD PULSE TO RECOVER':'HOLD Q TO RECOVER'):'FIELD COLLAPSED';$('wreckProgress').firstElementChild.style.width=(isTeamBattle()&&teamRoundResult!==null?100*(1-Math.max(0,teamRoundDelay)/TEAM_RESTART_DELAY):100*wreckCharge/COMBAT_RECOVER_TIME)+'%';if(playerWreck)$('mode').textContent=wreckLanded?'FIELD OFFLINE':'DISABLED';playerShieldFlash=Math.max(0,playerShieldFlash-dt*1.45);playerShieldBreak=Math.max(0,playerShieldBreak-dt/0.62);playerShieldMesh.visible=false;if(hunt&&!playerWreck&&!introActive)combatPaintShield(playerShieldMesh,renderPos,form,playerShieldFlash,playerShieldHitStrength,playerShieldHitDir,playerShield>1e-6?aiPlayerLight:0,aiPlayerAim,charging?1:0,dt);else playerShieldMesh.material.uniforms.charge.value=0;for(const a of chaseActors){if(!hunt)continue;if(!a.shieldMesh)a.shieldMesh=combatShieldMesh();a.shieldFlash=Math.max(0,(a.shieldFlash||0)-dt*1.45);a.shieldBreak=Math.max(0,(a.shieldBreak||0)-dt/0.62);const charging=a.shieldChargingActive&&a.ground&&!a.glide&&a.bump<=0&&Math.hypot(a.v.x,a.v.z)<2&&(a.shieldCharging||0)>SHIELD_STOP_DELAY&&(a.shield??1)<1;combatPaintShield(a.shieldMesh,a.root.position,a.form,a.shieldFlash,a.shieldHitStrength??1,a.shieldHitDir||up,(a.shield??1)>1e-6?a.shieldLight||0:0,a.shieldLightDir||up,charging?1:0,dt);}for(const w of combatWrecks){w.mesh.position.copy(w.p);updateWreckHeatVisual(w);}}
 // AI uses the same ballistic lead, dispersion, charge and burst cadence as player auto-aim.
@@ -4070,7 +4292,7 @@ const FIXED=1/120;let previous=performance.now(),acc=0,nextFrameAt=0,lastFramePr
  const preview=paused&&!!menuPreview, saver=batteryGraphics();
  const profile=paused?(preview?'preview':'idle'):(saver?'battery':'flight');
  const interval=paused?(preview?(saver?1000/12:50):(saver?200:125)):(saver?1000/30:0);
- if(profile!==lastFrameProfile){lastFrameProfile=profile;nextFrameAt=now;previous=now;}if(interval&&now+1<nextFrameAt)return;nextFrameAt=interval?Math.max(nextFrameAt+interval,now-interval+1):now;const dt=Math.min(Math.max((now-previous)/1000,0),paused?.25:.10);previous=now;advanceClouds(dt);if(!paused){adaptQuality(dt);if(!introActive){advanceOrbit(dt);advanceTransition(dt);}acc+=dt;while(acc>=FIXED&&!paused){step(FIXED);if(!introActive){if(activeGameMode==='hunt'||chaseRunner>=0)chaseTime+=FIXED;if(activeGameMode==='hunt'){shieldDustStep(FIXED);huntTick(FIXED);salvoTick(FIXED);}if(chaseRunner>=0||(activeGameMode==='hunt'&&chaseActors.length))chaseStep(FIXED);if(activeGameMode==='hunt')for(const a of chaseActors)aiBurstStep(a);photonStep(FIXED);if(combatWrecks.length)combatWreckStep(FIXED);}energyDepletionCue();acc-=FIXED;}present(dt,T.MathUtils.clamp(acc/FIXED,0,1));if(introActive)finishArrival(dt);else {syncChaseRound();tutorialTick(dt);}updateTactical(dt);chasePresent(dt);if(activeGameMode==='hunt'&&!playerWreck&&!(isTeamBattle()&&teamRoundResult!==null)){const info=shieldDustStatus();if(info)$('chaseInfo').textContent+=' · '+info;}aiSearchFrame(dt);photonPresent(dt);combatPresent(dt);shieldDustPresent(dt,tacticalBlend?tacticalCamera:camera);arenaPresent();}else{acc=0;aiClearSearchLights();advanceMenuPreview(dt);if(!started){sky.material.uniforms.time.value+=dt*.5;sky.position.copy(camera.position);sky.material.uniforms.eye.value.copy(camera.position);}}updateHuntBeacon(dt);updateCelestial(orbitPhase,visualPalette);try{audioFrame();chaseAudioFrame();}catch(e){console.warn('Audio update skipped',e);}renderGame();if(!paused){if(tacticalBlend){flareVisibility=0;drawTactical();drawArenaMap();}else drawOptics(dt);}}let resizeQueued=false;function syncViewport(){resizeQueued=false;if(pageInactive())return;const next=readViewport();if(next.w===view.w&&next.h===view.h)return;view=next;sizeBody();camera.aspect=view.w/view.h;camera.fov=flightFov(69+Math.min(Math.hypot(vel.x,vel.z)*.065,23)+boostCameraPull*.37,camera.aspect);camera.updateProjectionMatrix();resetQuality();renderer.setSize(view.w,view.h);resizeStreaks();sand.material.uniforms.scale.value=view.h;dust.material.uniforms.scale.value=view.h;}
+ if(profile!==lastFrameProfile){lastFrameProfile=profile;nextFrameAt=now;previous=now;}if(interval&&now+1<nextFrameAt)return;nextFrameAt=interval?Math.max(nextFrameAt+interval,now-interval+1):now;const dt=Math.min(Math.max((now-previous)/1000,0),paused?.25:.10);previous=now;advanceClouds(dt);if(!paused){adaptQuality(dt);if(!introActive){advanceOrbit(dt);advanceTransition(dt);}acc+=dt;while(acc>=FIXED&&!paused){step(FIXED);if(!introActive){if(activeGameMode==='hunt'||chaseRunner>=0)chaseTime+=FIXED;if(activeGameMode==='hunt'){shieldDustStep(FIXED);huntTick(FIXED);salvoTick(FIXED);}if(chaseRunner>=0||(activeGameMode==='hunt'&&chaseActors.length))chaseStep(FIXED);if(activeGameMode==='hunt')for(const a of chaseActors)aiBurstStep(a);photonStep(FIXED);if(combatWrecks.length)combatWreckStep(FIXED);}energyDepletionCue();acc-=FIXED;}present(dt,T.MathUtils.clamp(acc/FIXED,0,1));if(introActive)finishArrival(dt);else {syncChaseRound();tutorialTick(dt);}updateTactical(dt);chasePresent(dt);if(activeGameMode==='hunt'&&!playerWreck&&!(isTeamBattle()&&teamRoundResult!==null)){const info=shieldDustStatus();if(info)$('chaseInfo').textContent+=' · '+info;}aiSearchFrame(dt);photonPresent(dt);combatPresent(dt);shieldDustPresent(dt,tacticalBlend?tacticalCamera:camera);arenaPresent();}else{acc=0;aiClearSearchLights();advanceMenuPreview(dt);if(!started){sky.material.uniforms.time.value+=dt*.5;sky.position.copy(camera.position);sky.material.uniforms.eye.value.copy(camera.position);}}updateHuntBeacon(dt);updateCelestial(orbitPhase,visualPalette);try{audioFrame();chaseAudioFrame();}catch(e){console.warn('Audio update skipped',e);}renderGame();if(!paused){if(tacticalBlend){flareVisibility=0;drawBurstOptics(streakCtx,streakW,streakH,tacticalCamera);drawTactical();drawArenaMap();}else drawOptics(dt);}}let resizeQueued=false;function syncViewport(){resizeQueued=false;if(pageInactive())return;const next=readViewport();if(next.w===view.w&&next.h===view.h)return;view=next;sizeBody();camera.aspect=view.w/view.h;camera.fov=flightFov(69+Math.min(Math.hypot(vel.x,vel.z)*.065,23)+boostCameraPull*.37,camera.aspect);camera.updateProjectionMatrix();resetQuality();renderer.setSize(view.w,view.h);resizeStreaks();sand.material.uniforms.scale.value=view.h;dust.material.uniforms.scale.value=view.h;}
 function queueResize(){if(!pageInactive()&&!resizeQueued){resizeQueued=true;requestAnimationFrame(syncViewport);}}
 addEventListener('resize',queueResize);addEventListener('orientationchange',queueResize);window.visualViewport?.addEventListener('resize',queueResize);
 // V169: fully suspend the game loop and audio while the document is not visible.

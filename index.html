@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>ECHO-29b V206 — Falling Embers</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>ECHO-29b V208 — Clear HUD</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#1e343e;color:#e8f4ee;font-family:Arial,sans-serif;cursor:none}canvas{display:block;position:absolute;inset:0}#hud{position:absolute;inset:0;pointer-events:none;z-index:2;padding:28px 32px;display:flex;flex-direction:column;justify-content:space-between}small,.eyebrow{font-size:10px;letter-spacing:.28em;text-transform:uppercase;color:#d0e2d8}#top{display:flex;justify-content:space-between;align-items:flex-start}#speed{font-size:48px;font-weight:200;letter-spacing:-.07em;line-height:1.1}#readout{text-align:right;font-variant-numeric:tabular-nums}#bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}#meter{width:180px;height:3px;margin-top:9px;background:#ffffff30}#charge{height:100%;background:#b3f4db;box-shadow:0 0 12px #b3f4db}#mode{letter-spacing:.24em;font-size:12px;margin:0 0 9px}#hints{text-align:right;line-height:1.9;font-size:11px;color:#e0e9e3;letter-spacing:.08em}#overlay{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:linear-gradient(90deg,#0b1825d9,#142a3640);padding:28px}#panel{max-width:650px;width:100%;text-align:left}h1{font-weight:200;font-size:clamp(46px,9vw,110px);letter-spacing:-.07em;line-height:.95;margin:16px 0 22px}p{max-width:450px;line-height:1.65;color:#e0e7df;font-size:14px}button{font:inherit;color:#f1fff9;background:#16312e90;border:1px solid #c7e8d8;padding:15px 29px;letter-spacing:.18em;cursor:none;pointer-events:auto}button:hover{background:#d0ebdd;color:#173333}#overlay.hidden,#hud.hidden{display:none}#hudToggle{margin-left:12px;font-size:10px;padding:15px 16px;letter-spacing:.1em}#message{position:absolute;left:50%;top:18%;transform:translateX(-50%);text-align:center;font-size:11px;letter-spacing:.2em;text-shadow:0 1px 8px #122;white-space:nowrap}#touch{display:none;position:absolute;z-index:4;bottom:14px;left:12px;right:12px;justify-content:space-between;pointer-events:none;gap:12px}#touch button{touch-action:none;padding:17px 15px;font-size:11px;letter-spacing:.06em;background:#142a37b0}#touch div{display:flex;gap:8px}@media(pointer:coarse){#touch{display:flex}#bottom{margin-bottom:75px}#hints{display:none}#hud{padding:18px}}#error{display:none;position:absolute;z-index:9;inset:0;background:#15262d;padding:40px;line-height:1.6}
 
@@ -403,6 +403,173 @@ body.touch-flight #arenaStats,body.touch-flight #ordnance{font-size:9px;letter-s
  #panel #section-world .sectionHead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}
  #section-world #worldCount{margin:0;grid-row:2}
  #worldBack{grid-column:2;grid-row:1/3}
+}
+</style><style>
+/* In-flight readouts. The outline follows each glyph, leaving the scenery visible. */
+body.playing{
+ --flight-ink:0 0 1.5px #06121eff,0 1px 2px #04101eef,0 0 5px #04101eb8;
+ --flight-white:#f7fcff;
+ --flight-mint:#aaeff0;
+ --flight-gold:#ffe09e;
+}
+body.playing #hud #top>div,
+body.playing #hud #bottom>div,
+body.playing #hud #bottom #abilityHud,
+body.playing #hud #chaseHud,
+body.playing #hud #message,
+body.playing #hud #abilityHud :is(.ability-chip,kbd),
+body.playing #wreckNotice,body.playing #tutorialHint{
+ background:none!important;border:0!important;box-shadow:none!important;
+ -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+ border-radius:0;
+}
+body.playing #hud,body.playing #hud *,body.playing #chaseMarker,
+body.playing #tutorialHint,body.playing #wreckNotice{
+ text-shadow:var(--flight-ink)!important;
+ font-variant-numeric:tabular-nums;
+}
+body.playing #hud :is(#speed,#alt,#mode,#chaseRole,#chaseInfo,#arenaStats,#ordnance,#message,small,kbd,.ability-name,.ability-state,#weather),
+body.playing #wreckNotice,body.playing #tutorialHint{
+ font-weight:600;
+}
+@supports (paint-order:stroke fill) and (-webkit-text-stroke:1px black){
+ body.playing #hud,body.playing #chaseMarker,body.playing #wreckNotice,body.playing #tutorialHint{
+  paint-order:stroke fill;
+  -webkit-text-stroke:.8px rgba(3,15,25,.76);
+ }
+}
+body.playing #hud #top>div,body.playing #hud #chaseHud{
+ padding:2px 0;min-height:0;align-content:start;
+}
+body.playing #hud #top #velocity{
+ display:flex;flex-wrap:wrap;align-content:flex-start;column-gap:6px;row-gap:4px;align-items:baseline;
+}
+body.playing #hud #top #velocity #worldLabel{flex:0 0 100%;min-width:0}
+body.playing #hud #speed{font-size:26px;letter-spacing:-.025em;line-height:1}
+body.playing #hud #top #readout{gap:5px;align-content:start}
+body.playing #hud #top #alt{font-size:12px;letter-spacing:.07em}
+body.playing #hud #top #velocity small,body.playing #hud #top #weather,
+body.playing #hud #bottom>div:first-child small{
+ color:var(--flight-white);letter-spacing:.085em;font-size:10.5px;line-height:1.22;
+}
+body.playing #hud #chaseHud{width:100%;max-width:460px}
+body.playing #hud #chaseRole,body.playing #hud #bottom #mode{
+ font-size:12px;line-height:1.3;color:var(--flight-mint);letter-spacing:.105em;
+}
+body.playing #hud #chaseHud :is(#chaseInfo,#arenaStats,#ordnance){
+ font:600 11px/1.3 Arial,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.06em;
+ margin-top:4px;min-height:0;text-wrap:balance;overflow-wrap:anywhere;
+}
+body.playing #hud #chaseHud #chaseInfo:empty{display:none}
+body.playing #hud #chaseHud #arenaStats{color:var(--flight-white)}
+body.playing #hud #chaseHud #ordnance,body.playing #hud #chaseHud #arenaStats.armed{color:var(--flight-gold)}
+body.playing #hud #bottom{margin:0;align-items:flex-end}
+body.playing #hud #bottom>div:first-child{grid-template-columns:minmax(0,1fr);padding:0;gap:4px}
+body.playing #hud #bottom>div:first-child #mode{margin:0 0 2px;letter-spacing:.085em}
+body.playing #hud #bottom #shieldHud{margin-top:3px}
+body.playing #hud #bottom #energyValue{color:#baffdf}
+body.playing #hud #bottom #shieldValue{color:#b6e3ff}
+body.playing #hud #bottom #shieldHud.exposed #shieldValue{color:#ffc3ac}
+body.playing #hud #bottom #shieldHud.recharging #shieldValue{color:#c1fff2}
+body.playing #hud #bottom :is(#meter,#shieldMeter),body.playing #wreckProgress{
+ height:4px;border-radius:2px;background:#13243694;
+ box-shadow:0 0 0 1px #04111d8c,0 1px 3px #04111d70;
+}
+body.playing #hud #bottom #shieldMeter{margin-top:4px}
+body.playing #hud #bottom #charge:not(.low-energy){background:#a9ffdc}
+body.playing #hud #bottom #shieldCharge{background:#94d5ff}
+body.playing #hud #bottom :is(#charge,#shieldCharge){box-shadow:none}
+body.playing #hud #bottom #abilityHud{
+ grid-template-columns:repeat(4,minmax(68px,1fr)) minmax(96px,1.4fr);
+ width:clamp(406px,41vw,550px);gap:6px;padding:0;align-items:end;
+}
+body.playing #hud #abilityHud .ability-chip{padding:0;gap:4px;opacity:1;color:var(--flight-white)}
+body.playing #hud #abilityHud kbd{
+ min-width:0;height:auto;padding:0;font:700 13px/15px Arial,sans-serif;
+ letter-spacing:.035em;color:var(--flight-mint);white-space:nowrap;
+}
+body.playing #hud #abilityShift kbd{font-size:11px}
+body.playing #hud #abilityHud :is(.ability-name,.ability-state){
+ color:inherit;font-size:10px;letter-spacing:.06em;line-height:1.2;min-height:12px;
+}
+body.playing #hud #abilityHud .ability-state{font-size:9.5px;letter-spacing:.025em}
+body.playing #hud #abilityHud .is-active :is(kbd,.ability-state){color:#92ffcf}
+body.playing #hud #abilityHud .is-active kbd{text-decoration:underline;text-underline-offset:2px}
+body.playing #hud #abilityHud .is-unavailable{color:#d2dae3}
+body.playing #hud #abilityHud .is-waiting .ability-state{color:var(--flight-gold)}
+body.playing #hud #message:not(:empty){padding:0;white-space:normal;text-wrap:balance;letter-spacing:.1em}
+body.playing #tutorialHint .lessonNo,body.playing #wreckNotice small{color:var(--flight-mint);font-weight:600}
+body.playing #tutorialHint #tutorialTitle{font-weight:600}
+@media(max-width:680px){
+ body.playing:not(.touch-flight) #hud #bottom #abilityHud{width:100%;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.35fr);gap:2px}
+ body.playing:not(.touch-flight) #hud #abilityHud :is(kbd,.ability-name,.ability-state){font-size:9px;letter-spacing:0;white-space:normal}
+ body.playing:not(.touch-flight) #hud #abilityHud kbd{line-height:11px}
+ body.playing:not(.touch-flight) #hud #bottom{gap:10px}
+ body.playing:not(.touch-flight) #hud #message:not(:empty){top:27%;width:85%}
+}
+/* Room for the three touch tools and for long lock and wave messages. */
+body.playing.touch-flight #hud #top #velocity{display:flex;row-gap:2px;column-gap:4px;padding:2px 0}
+body.playing.touch-flight #hud #speed{font-size:20px}
+body.playing.touch-flight #hud #top #velocity small,
+body.playing.touch-flight #hud #top #weather,
+body.playing.touch-flight #hud #bottom>div:first-child small{font-size:9.5px;letter-spacing:.04em}
+body.playing.touch-flight #hud #top #velocity #worldLabel{
+ max-width:100%;white-space:nowrap;overflow:visible;font-size:9px;
+}
+body.playing.touch-flight #hud #bottom>div:first-child{max-width:178px;gap:3px;padding:0}
+body.playing.touch-flight #hud #bottom>div:first-child #mode,
+body.playing.touch-flight #hud #chaseRole{font-size:10.5px;letter-spacing:.045em}
+body.playing.touch-flight #hud #bottom :is(#meter,#shieldMeter){height:3px}
+body.playing.touch-flight #hud #bottom #meter{margin:0}
+body.playing.touch-flight #hud #chaseHud :is(#chaseInfo,#arenaStats,#ordnance){
+ font-size:10px;letter-spacing:.022em;line-height:1.28;margin-top:3px;
+}
+body.playing.touch-flight #hud #chaseHud{align-self:start}
+@media(max-width:599px){
+ body.playing.touch-flight #hud #top #readout{
+  left:calc(var(--l) + 83px);top:calc(var(--t) + 19px);padding:0;align-items:baseline;
+ }
+ body.playing.touch-flight #hud #top #readout #alt{font-size:9px;letter-spacing:.025em}
+ body.playing.touch-flight #hud #chaseHud{padding:0}
+ body.playing.touch-flight #hud #message:not(:empty){top:max(176px,28%);width:85%;line-height:1.35}
+ body.playing.touch-flight #hud #bottom{align-self:start}
+ body.playing.touch-flight #hud #bottom>div:first-child #mode{white-space:normal}
+}
+@media(min-width:600px){
+ body.playing.touch-flight #hud{
+  grid-template-columns:minmax(150px,1fr) minmax(0,1.65fr) minmax(150px,1fr);
+  grid-template-rows:44px auto 1fr;row-gap:3px;
+ }
+ body.playing.touch-flight #hud #chaseHud{grid-row:1 / 3}
+ body.playing.touch-flight #hud #top #readout{justify-self:end;align-content:start}
+ body.playing.touch-flight #hud #message:not(:empty){top:max(103px,22%)}
+}
+@media(max-width:365px),(max-height:380px){
+ body.playing.touch-flight #hud #chaseHud :is(#chaseInfo,#arenaStats,#ordnance){font-size:9.5px}
+ body.playing.touch-flight #hud #top #velocity #worldLabel{font-size:8.5px}
+ body.playing.touch-flight #hud #bottom>div:first-child small{font-size:9px}
+}
+</style><style>
+/* The button follows the actual Glow state even with the flight HUD off. */
+body.touch-flight #touch #touchGlow svg{pointer-events:none}
+body.touch-flight #touch #touchGlow[aria-pressed="true"]{
+ color:#073d48!important;
+ background:linear-gradient(145deg,#e7fff8,#91fbe6 60%,#6aeadf)!important;
+ border:1px solid #f3ffff!important;
+ box-shadow:0 0 0 1.5px #092d3ac9,0 0 15px #72fdea91,inset 0 0 0 3px #1d655e29!important;
+}
+body.touch-flight #touch #touchGlow[aria-pressed="true"] svg{stroke-width:2.15;transform:scale(1.1)}
+body.touch-flight #touch #touchGlow[aria-pressed="true"] svg circle{fill:currentColor}
+body.touch-flight #touch #touchGlow.recovering[aria-pressed="false"]{
+ color:#ffdda1!important;border:2px dashed #ffdda1!important;
+ background:#342e2dc7!important;box-shadow:0 0 0 1px #2926348c!important;
+}
+body.touch-flight #touch #touchGlow.recovering svg path{opacity:.4}
+body.playing #hud #abilityHud #abilityR.is-active :is(kbd,.ability-name,.ability-state){color:#9cffe8}
+body.playing #hud #abilityR .ability-state{display:flex;align-items:center;justify-content:center;gap:4px}
+body.playing #hud #abilityR.is-active .ability-state::before{
+ content:"";width:6px;height:6px;flex:none;border-radius:50%;background:#aaffea;
+ box-shadow:0 0 0 1px #113542,0 0 6px #88ffde;
 }
 </style></head><body>
 <div id="wreckNotice" hidden><b>FIELD OFFLINE</b><small id="wreckPrompt">HOLD Q TO RECOVER</small><div id="wreckProgress"><i></i></div></div><div id="chaseMarker" hidden><span id="chaseArrow">↓</span><span id="chaseRange"></span></div><div id="hud"><div id="top"><div id="velocity"><small id="worldLabel">ECHO-29b / 01</small><div id="speed">000</div><small>KM/H</small></div><div id="readout"><small id="alt">ALT 0 M</small><div id="weather"></div></div></div><div id="chaseHud" hidden><div id="chaseRole">CHASE</div><div id="chaseInfo"></div><div id="arenaStats" hidden></div><div id="ordnance" hidden></div></div><div id="message"></div><div id="bottom"><div><div id="mode">ORBITAL GLIDE</div><small>ENERGY <span id="energyValue">100%</span></small><div id="meter"><div id="charge"></div></div><div id="shieldHud" hidden><small>SHIELD <span id="shieldValue">100%</span></small><div id="shieldMeter"><div id="shieldCharge"></div></div></div></div><div id="abilityHud" aria-label="Flight ability keyboard shortcuts"><div class="ability-chip" id="abilityQ"><kbd>Q</kbd><span class="ability-name">Pulse</span><span class="ability-state"></span></div><div class="ability-chip" id="abilityE"><kbd>E</kbd><span class="ability-name">Boost</span><span class="ability-state"></span></div><div class="ability-chip" id="abilityR"><kbd>R</kbd><span class="ability-name">Glow</span><span class="ability-state"></span></div><div class="ability-chip" id="abilityF"><kbd>F</kbd><span class="ability-name">Fire</span><span class="ability-state"></span></div><div class="ability-chip" id="abilityShift"><kbd>SPACE / SHIFT</kbd><span class="ability-name">Glide</span><span class="ability-state"></span></div></div></div></div>

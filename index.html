@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>ECHO-29b V240 — Lance Range Balance</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>ECHO-29b V242 — Player Manoeuvres</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#1e343e;color:#e8f4ee;font-family:Arial,sans-serif;cursor:none}canvas{display:block;position:absolute;inset:0}#hud{position:absolute;inset:0;pointer-events:none;z-index:2;padding:28px 32px;display:flex;flex-direction:column;justify-content:space-between}small,.eyebrow{font-size:10px;letter-spacing:.28em;text-transform:uppercase;color:#d0e2d8}#top{display:flex;justify-content:space-between;align-items:flex-start}#speed{font-size:48px;font-weight:200;letter-spacing:-.07em;line-height:1.1}#readout{text-align:right;font-variant-numeric:tabular-nums}#bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}#meter{width:180px;height:3px;margin-top:9px;background:#ffffff30}#charge{height:100%;background:#b3f4db;box-shadow:0 0 12px #b3f4db}#mode{letter-spacing:.24em;font-size:12px;margin:0 0 9px}#hints{text-align:right;line-height:1.9;font-size:11px;color:#e0e9e3;letter-spacing:.08em}#overlay{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:linear-gradient(90deg,#0b1825d9,#142a3640);padding:28px}#panel{max-width:650px;width:100%;text-align:left}h1{font-weight:200;font-size:clamp(46px,9vw,110px);letter-spacing:-.07em;line-height:.95;margin:16px 0 22px}p{max-width:450px;line-height:1.65;color:#e0e7df;font-size:14px}button{font:inherit;color:#f1fff9;background:#16312e90;border:1px solid #c7e8d8;padding:15px 29px;letter-spacing:.18em;cursor:none;pointer-events:auto}button:hover{background:#d0ebdd;color:#173333}#overlay.hidden,#hud.hidden{display:none}#hudToggle{margin-left:12px;font-size:10px;padding:15px 16px;letter-spacing:.1em}#message{position:absolute;left:50%;top:18%;transform:translateX(-50%);text-align:center;font-size:11px;letter-spacing:.2em;text-shadow:0 1px 8px #122;white-space:nowrap}#touch{display:none;position:absolute;z-index:4;bottom:14px;left:12px;right:12px;justify-content:space-between;pointer-events:none;gap:12px}#touch button{touch-action:none;padding:17px 15px;font-size:11px;letter-spacing:.06em;background:#142a37b0}#touch div{display:flex;gap:8px}@media(pointer:coarse){#touch{display:flex}#bottom{margin-bottom:75px}#hints{display:none}#hud{padding:18px}}#error{display:none;position:absolute;z-index:9;inset:0;background:#15262d;padding:40px;line-height:1.6}
 
@@ -2567,6 +2567,7 @@ function startFlightTouch(e){if(paused||!started||!touchEnabled)return;const tar
 }
 function moveFlightTouch(e){const c=leftContacts.get(e.pointerId);if(!c||paused)return;e.preventDefault();
  const x=e.clientX,y=e.clientY,hit=hitAbility(x,y);
+ if(c.primary&&!c.ability){const now=performance.now();if(c.flickX===undefined){c.flickX=c.anchorX;c.flickT=now;}const dx=x-c.flickX,age=now-c.flickT;if(age<=180&&Math.abs(dx)>Math.max(35,leftZone.getBoundingClientRect().width*.30)){evadeRequest=Math.sign(dx);c.flickX=x;c.flickT=now;}else if(age>180){c.flickX=x;c.flickT=now;}const r=leftZone.getBoundingClientRect();mobileCombatBrake=y>r.top+r.height*.75&&Math.abs(x-r.left-r.width*.5)>r.width*.18;}else if(c.primary)mobileCombatBrake=false;
  if(hit&&hit!==c.ability&&!([...leftContacts.values()].some(other=>other!==c&&other.ability===hit))){setLeftAbility(c,hit,x);return;}
  if(c.ability){const el=c.ability==='boost'?boostButton:pulseButton,r=el.getBoundingClientRect();
   // Allow horizontal steering while holding an ability. Slide below the row to return to Dive.
@@ -2577,7 +2578,7 @@ function moveFlightTouch(e){const c=leftContacts.get(e.pointerId);if(!c||paused)
 function endFlightTouch(e,cancel=false){const id=e.pointerId;if(firePointer===id){if(lanceChargeSource==='touch'){if(cancel)cancelPlayerLance();else releasePlayerLance('touch');}firePointer=null;lanceTouchConsumed=false;$('touchFire').classList.remove('held');return;}if(touchKeys.get(id)==='KeyG'){touchKeys.delete(id);if(![...touchKeys.values()].includes('KeyG')){gravityButton.classList.remove('held');gravityButton.setAttribute('aria-pressed','false');}return;}if(glidePointer===id){glidePointer=null;rightZone.classList.remove('held');return;}const c=leftContacts.get(id);if(!c)return;
  if(c.ability==='pulse'&&pulsePointer===id){if(cancel)cancelPulseCharge();else pulsePointer=null;pulseButton.classList.remove('held');}
  if(c.ability==='boost')boostButton.classList.remove('held');leftContacts.delete(id);
- if(leftPrimary===id){leftPrimary=null;divePointer=null;setTouchSteer(0);leftZone.classList.remove('held');
+ if(leftPrimary===id){mobileCombatBrake=false;leftPrimary=null;divePointer=null;setTouchSteer(0);leftZone.classList.remove('held');
   // A separate finger still holding an ability may continue steering after the first finger lifts.
   const remaining=leftContacts.values().next().value;if(remaining){remaining.primary=true;leftPrimary=remaining.id;remaining.anchorSteer=0;}
  }
@@ -2607,6 +2608,9 @@ function ruinSupportSurface(x,z,bottom,ground){
  const arch=pyramidHeight(x,z);if(rampHeight(x,z)>=arch&&Math.abs(rampHeight(x,z)-ground)<.1)return false;
  return arch>=rawHeight(x,z)+.05&&Math.abs(arch-ground)<.1;
 }
+let evadeTime=0,evadeCooldown=0,evadeSide=0,evadeRequest=0,lastBankKey='',lastBankTap=-Infinity,mobileCombatBrake=false;
+addEventListener('keydown',e=>{if(!started||paused||introActive||e.repeat||!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(e.code))return;const side=['KeyA','ArrowLeft'].includes(e.code)?-1:1,now=performance.now();if(lastBankKey===String(side)&&now-lastBankTap<260){evadeRequest=side;lastBankTap=-Infinity;}else{lastBankKey=String(side);lastBankTap=now;}});
+addEventListener('blur',()=>{evadeRequest=0;mobileCombatBrake=false;lastBankTap=-Infinity;});
 function step(dt){
   if(introActive)introAge+=dt;
   if(playerWreck){wreckPlayerStep(dt);return;}playerRecoverGrace=Math.max(0,playerRecoverGrace-dt);
@@ -2622,9 +2626,12 @@ function step(dt){
   if(pulseMode)pulseAge+=dt;
   shutDownEmptyGlow();boostCooldown=Math.max(0,boostCooldown-dt);if(pulseMode==='chargeBall')boostPending=false;else if(boostPending&&(!glide||boostCooldown<=0&&boostLeft<=0))beginBoost();const boosting=boostLeft>0;const boostProgress=T.MathUtils.clamp(1-boostLeft/boostSpan,0,1);const boostForce=boosting?(.45+.55*Math.sin(Math.PI*boostProgress)):0;
   let steer=T.MathUtils.clamp((pressed('KeyD','ArrowRight')?1:0)-(pressed('KeyA','ArrowLeft')?1:0)+(touchEnabled&&leftPrimary!==null?touchSteer:0)+mouseSteering(dt),-1,1),pitch=(pressed('KeyW','ArrowUp')||(diving&&glide))?-1:0,brake=pressed('KeyS','ArrowDown')?1:mobileIdle?(holdingGlide?.32:.64):0;
+  evadeCooldown=Math.max(0,evadeCooldown-dt);if(evadeRequest&&glide&&!grounded&&form>.55&&!lanceChargeSource&&!pulseMode&&evadeCooldown<=0&&!introActive){evadeSide=evadeRequest;evadeTime=.48;evadeCooldown=2;}evadeRequest=0;if(!glide||grounded||lanceChargeSource||pulseMode)evadeTime=0;
+  const evadeStrength=evadeTime>0?Math.sin(Math.PI*evadeTime/.48):0;evadeTime=Math.max(0,evadeTime-dt);
+  const combatTurn=glide&&!grounded&&!lanceChargeSource&&Math.abs(steer)>.25&&(pressed('KeyS','ArrowDown')||touchEnabled&&leftPrimary!==null&&mobileCombatBrake);if(combatTurn){brake=.72;pitch=0;}
   const viewForward=pressed('KeyW','ArrowUp'),viewTurning=combatViewTurn(viewForward,steer);
   if(!introActive&&illuminationOn&&chaseRunner>0&&Math.abs(steer)<.12)steer=chaseAssist(heading,steer);if(!introActive&&activeGameMode==='hunt'){const diveEcho=pulseDiveTarget();if(diveEcho){const aim=guidedDiveVector(diveEcho,Math.hypot(vel.x,vel.z)),bearing=Math.atan2(aim.x,-aim.z);if(Math.abs(steer)<.20&&Math.hypot(aim.x,aim.z)>3)steer=chaseClamp(chaseAngle(bearing-heading)*2.4,-1.15,1.15);}else steer=huntSteering(steer);if(mobileIdle&&illuminationOn&&huntCamLocked&&!huntCamNova&&(!glide||huntAirPursuit(huntTracked)))brake=0;if(pitch===0&&huntAirPursuit(huntTracked)&&!pulseMode&&!heavy){const a=huntTracked,dx=a.p.x-pos.x,dz=a.p.z-pos.z,dy=a.p.y-pos.y;const clearance=pos.y-height(pos.x,pos.z);pitch=chaseClamp(Math.atan2(dy,Math.max(50,Math.hypot(dx,dz)))*.65,-.20,.18);if(clearance<25&&pitch<0)pitch*=T.MathUtils.smoothstep(clearance,5,25);}}if(viewTurning){steer=0;if(viewForward){pitch=viewTurnPitch;const safeGap=pos.y-supportHeight(pos.x,pos.z,pos.y-(2.5-1.35*form));if(pitch<0)pitch*=T.MathUtils.smoothstep(safeGap,5,25);}}steerSmooth=damp(steerSmooth,steer,5.5,dt);pitchSmooth=damp(pitchSmooth,pitch,5,dt);brakeSmooth=damp(brakeSmooth,brake,brake?8:5,dt);gravityBlend=damp(gravityBlend,heavy?1:0,9,dt);form=damp(form,glide?1:0,6,dt);
-  let hs=Math.hypot(vel.x,vel.z);heading+=viewTurning?viewTurnStep(heading,viewTurnYaw,dt):steerSmooth*dt*(grounded?1.1:glide?(boosting?1.28:1.02):.85)/(1+hs*(glide?.0016:.0022));dir.set(Math.sin(heading),0,-Math.cos(heading));
+  let hs=Math.hypot(vel.x,vel.z);heading+=viewTurning?viewTurnStep(heading,viewTurnYaw,dt):(steerSmooth*(combatTurn?2.35:1)+evadeSide*evadeStrength*.85)*dt*(grounded?1.1:glide?(boosting?1.28:1.02):.85)/(1+hs*(glide?.0016:.0022));dir.set(Math.sin(heading),0,-Math.cos(heading));
   // The sphere is a gravity-driven roller; the disc retains its original lift model.
   const baseGravity=glide?20:118,grav=baseGravity+gravityBlend*((glide?170:245)-baseGravity),previousBottom=pos.y-(2.5-1.35*prevForm),clearance=pos.y-supportHeight(pos.x,pos.z,previousBottom)-(2.5-1.35*form);
   // Momentum persists through transitions. Cruise gently sinks; launch momentum and pulse provide climbs.
@@ -2653,6 +2660,7 @@ function step(dt){
   const windScale=.28+.44*duskMix.value+.72*nightMix.value;const gust=hasRuins()?Math.pow(.5+.5*Math.sin(elapsed*.31+pos.z*.0011+pos.x*.002),3):0;const windTarget=hasRuins()?windScale*(8+24*gust)*Math.sin(elapsed*.12+pos.z*.0014+.9):0;windNow=damp(windNow,windTarget,1.1,dt);windForward=damp(windForward,hasRuins()?windScale*(4+gust*12)*Math.cos(elapsed*.17+pos.x*.0015):0,1.3,dt);const exposure=grounded?.16:glide?1.15:.09;vel.x+=windNow*dt*exposure;vel.z+=windForward*dt*exposure;if(!grounded&&hasRuins())vel.y+=gust*Math.sin(elapsed*.66+pos.z*.004)*dt*(glide?5:.5);
   // Rotate horizontal momentum rather than abruptly replacing it; preserve kinetic energy in turns.
   hs=Math.hypot(vel.x,vel.z);if(hs>.01){const actual=Math.atan2(vel.x,-vel.z),diff=Math.atan2(Math.sin(heading-actual),Math.cos(heading-actual));const turn=diff*(1-Math.exp(-dt*(grounded?2.6:glide?(viewTurning?5.2:boosting?4.2:2.5):1.65)))*(1-.82*Math.min(1,playerBump/.25));vel.x=Math.sin(actual+turn)*hs;vel.z=-Math.cos(actual+turn)*hs;}
+  if(evadeStrength>0){vel.x+=Math.cos(heading)*evadeSide*evadeStrength*105*dt;vel.z+=Math.sin(heading)*evadeSide*evadeStrength*105*dt;}
   const drag=Math.exp(-dt*(grounded?(glide?.014:.020):glide?.013:.009));vel.x*=drag;vel.z*=drag;
   const maxSpeed=chaseSpeedLimit(0,boosting,glide);hs=Math.hypot(vel.x,vel.z);if(hs>maxSpeed){const target=boosting?maxSpeed:Math.max(maxSpeed,hs-65*dt);vel.x*=target/hs;vel.z*=target/hs;}
   // Grounded ball uses a rolling contact constraint. Gravity and thrust act in the tangent plane.
@@ -2693,7 +2701,7 @@ function step(dt){
   // Airbrake / rolling brake: preserve heading and natural airborne descent.
   hs=Math.hypot(vel.x,vel.z);if(brakeSmooth>.001&&hs>0&&((!boosting&&!pulseMode)||pressed('KeyS','ArrowDown'))){const next=Math.max(0,hs*Math.exp(-dt*brakeSmooth*(glide?1.35:1.10))-dt*brakeSmooth*20);const factor=next/hs;vel.x*=factor;vel.z*=factor;if(grounded)vel.y*=factor;hs=next;}
   updateStationaryShield(dt);
-  bank=damp(bank,-steerSmooth*(.22+Math.min(hs/600,.32))+(grounded?0:windNow*.0045),5,dt);roll=(roll+dt*(grounded?Math.hypot(hs,vel.y):hs*.60)*.40*(1-form))%(Math.PI*2);
+  bank=damp(bank,-steerSmooth*(.22+Math.min(hs/600,.32))*(combatTurn?1.45:1)-evadeSide*evadeStrength*.55+(grounded?0:windNow*.0045),5,dt);roll=(roll+dt*(grounded?Math.hypot(hs,vel.y):hs*.60)*.40*(1-form))%(Math.PI*2);
   // Record contact only, not airborne trajectories; adjoining samples create a continuous sand furrow.
   if(hasSand()){trackClock.value+=dt;const p=trackPoints[0];if(grounded&&hs>8&&onSurfaceSand(pos.x,pos.z,pos.y-(2.5-1.35*form))){if(!trackActive||Math.hypot(pos.x-trackLast.x,pos.z-trackLast.y)>5.5||trackClock.value>.14){for(let i=TRACK_N-1;i>0;i--)trackPoints[i].copy(trackPoints[i-1]);trackPoints[0].set(pos.x,pos.z,elapsed,1);trackLast.set(pos.x,pos.z);trackDirty=true;trackClock.value=0;trackActive=true;}}else if(trackActive){for(let i=TRACK_N-1;i>0;i--)trackPoints[i].copy(trackPoints[i-1]);p.set(pos.x,pos.z,elapsed,0);trackActive=false;trackDirty=true;}}
   
@@ -3258,6 +3266,7 @@ function playerLance(){
 function arenaBotLance(a){
  const m=a.aiTrack;
  if(a.lanceCharging)return true;
+ if(a.airRun&&(a.airRun.phase!=='approach'||!m?.last||a.p.distanceTo(m.last)<650))return false;
  if(!lanceReady(a)||!a.glide||a.ground||a.form<=.72||a.teamRetreat||a.huntQuiet||a.teamAdvance||a.huntApproaching||!m?.locked||!m.visible||!aiFireReady(m)||!aiCounterTargetValid(a,m.target)||Math.random()>.08)return false;
  const target=m.target==='player'?pos:m.target.p;
  if(a.p.distanceTo(target)>1150||!aiLineClear(a.p,target)||dustFireSpread(a.p,target)!==0)return false;
@@ -3786,6 +3795,11 @@ function aiAirCounter(a,allowStart=true){
  return true;
 }
 function chaseDecision(a){
+ a.airRunMotion=null;
+ chaseChooseDecision(a);
+ if(!a.airRunMotion)a.airRun=null;
+}
+function chaseChooseDecision(a){
  if(chaseTime<(a.lanceStunUntil||0)){
   a.glide=false;a.flightStage='landing';a.boost=0;a.squadSteer=null;a.aiBurst=null;return;
  }
@@ -3807,7 +3821,7 @@ function chaseDecision(a){
  }
 
  if(strikeMode()&&a.card&&teamRoundResult===null){if(arenaEvade(a)){if(a.lanceCharging)cancelBotLance(a);return;}if(!a.huntGuide){arenaBotCall(a);if(arenaBotLance(a))return;}}
- if(activeGameMode==='hunt'){if(a.airCounter)aiObserve(a,a.airCounter.target);if(a.airCounter&&aiAirCounter(a,false)){a.huntClock+=.1;a.shieldCD=Math.max(0,(a.shieldCD||0)-.1);return;}huntDecision(a);shieldDustBotEscape(a);aiAirCounter(a);return;}
+ if(activeGameMode==='hunt'){if(a.airCounter)aiObserve(a,a.airCounter.target);if(a.airCounter&&aiAirCounter(a,false)){a.huntClock+=.1;a.shieldCD=Math.max(0,(a.shieldCD||0)-.1);return;}huntDecision(a);shieldDustBotEscape(a);if(!a.airRunMotion)aiAirCounter(a);return;}
  const runner=a.id===chaseRunner,hs=Math.hypot(a.v.x,a.v.z),target=chasePosition(chaseRunner),tv=chaseVelocity(chaseRunner);let distance=0;
  if(runner){let nearest=Infinity,threat=pos;for(let j=0;j<=chaseActiveCount;j++){if(j===a.id)continue;const p=chasePosition(j),d=a.p.distanceTo(p);if(d<nearest){nearest=d;threat=p;}}distance=nearest;const away=Math.atan2(a.p.x-threat.x,-(a.p.z-threat.z));const route=a.escape+.48*Math.sin(chaseTime*.13+a.id)+.25*Math.sin(chaseTime*.39);a.aim=route+chaseClamp(chaseAngle(away-route),-1.25,1.25)*(1-chaseClamp((nearest-60)/480,0,1));}
  else{distance=a.p.distanceTo(target);const lead=chaseClamp(distance/Math.max(65,hs+35),0,.9)*T.MathUtils.smoothstep(distance,12,95);a.aim=Math.atan2(target.x+tv.x*lead-a.p.x,-(target.z+tv.z*lead-a.p.z));}
@@ -3851,6 +3865,12 @@ function chaseStep(dt){const hadGrace=chaseGrace>0;chaseGrace=Math.max(0,chaseGr
  const patrol=activeGameMode==='hunt'&&a.huntSearchSlow&&g&&!a.teamRetreat&&!a.huntQuiet&&!counter;
  if(patrol){const desired=a.aiPatrolHeight??(floor+75);a.aiPatrolAltitude=damp(a.aiPatrolAltitude??a.p.y,desired,desired>a.p.y?1.6:.55,dt);const desiredVy=chaseClamp((a.aiPatrolAltitude-a.p.y)*.65,-12,28);ay=chaseClamp((desiredVy-a.v.y)*1.8,-34,42);thrust=chaseClamp((43-hs)*1.1,-22,13);a.boost=0;}else a.aiPatrolAltitude=null;
  if(squadMotion(a)&&a.team===0&&a.squadSteer&&g&&!a.ground&&!counter){const vy=chaseClamp((a.squadSteer.y-a.p.y)*.38,-14,24);ay=chaseClamp((vy-a.v.y)*1.3,-30,38);}
+ const runMotion=g&&!counter&&!a.lanceCharging&&!a.teamRetreat&&!a.shieldChargingActive&&!a.huntQuiet&&!a.huntSearchSlow&&a.bump<.10?a.airRunMotion:null;
+ if(runMotion){
+  const targetVy=chaseClamp((runMotion.y-a.p.y)*.55,-29,35);
+  ay=chaseClamp((targetVy-a.v.y)*1.55,-42,48);
+  thrust=chaseClamp((runMotion.speed-hs)*.65,-32,45);
+ }
  if(a.shieldChargingActive||a.aiHideBraking||airBrake||squadMotion(a)&&a.squadSteer)thrust=0;if(counter)a.boost=0;if(a.boost>0){thrust+=(g?142:116)*chaseBoostStrength(g)*(.45+.55*Math.sin(Math.PI*(1-a.boost/BOOST_DURATION)));if(g&&!a.ground)a.v.y+=dt*5;a.boost=Math.max(0,a.boost-dt);}a.v.x+=dx*thrust*dt;a.v.z+=dz*thrust*dt;a.v.y+=ay*dt;hs=Math.hypot(a.v.x,a.v.z);const actual=Math.atan2(a.v.x,-a.v.z),turn=chaseAngle(a.heading-actual)*(1-Math.exp(-dt*(counter?4.4:wasGround?2.6:g?2.5:1.65)))*(1-.82*Math.min(1,a.bump/.25));const aiLimit=patrol?48:isCoop()&&a.team===0&&a.squadSteer?(g?410:300):activeGameMode==='hunt'&&a.huntQuiet?48:activeGameMode==='hunt'&&a.huntGuide&&!a.huntIntroduced?Math.min(55,chaseSpeedLimit(a.id,a.boost>0,g)):activeGameMode==='hunt'&&a.huntRoute!=='escape'?Math.min(chaseSpeedLimit(a.id,a.boost>0,g),a.huntRoute==='return'?115:70):chaseSpeedLimit(a.id,a.boost>0,g);hs=Math.min(a.boost>0?aiLimit:Math.max(aiLimit,hs-65*dt),hs*Math.exp(-dt*(wasGround?.020:g?.013:.009))); // reduce overshoot when closing on a slower runner
  
  if(airBrake)hs=Math.max(0,hs*Math.exp(-dt*1.35)-dt*20);a.v.x=Math.sin(actual+turn)*hs;a.v.z=-Math.cos(actual+turn)*hs;if(squadMotion(a)&&a.squadSteer){applySquadSteer(a,dt);hs=Math.hypot(a.v.x,a.v.z);}if(activeGameMode!=='hunt'&&a.id!==chaseRunner)chaseIntercept(a,dt);const rolling=!g&&a.form<.45&&wasGround;if(rolling){if(floor>height(a.p.x,a.p.z)+.01)chaseSlope.set(0,0,0);else slope(a.p.x,a.p.z,chaseSlope);chaseNormal.set(-chaseSlope.x,1,-chaseSlope.z).normalize();a.v.addScaledVector(chaseNormal,-a.v.dot(chaseNormal));}if((a.shieldChargingActive||a.aiHideBraking)&&wasGround&&Math.hypot(a.v.x,a.v.z)<2){a.v.set(0,0,0);}chaseCapVelocity(a.v,Math.max(aiLimit,hs));botLanceStep(a,dt);const ox=a.p.x,oz=a.p.z;a.p.addScaledVector(a.v,dt);resolveRampEntry(ox,oz,a.p,a.v,radius);const next=chaseSupport(a.p.x,a.p.z,oldBottom,2.6+1.45*a.form),top=next+radius;a.ground=false;if((rolling&&!pyramidRelease(ox,oz,a.p.x,a.p.z,floor,next,a.v.y*dt)&&floor+a.v.y*dt-next<=Math.max(3.5,Math.hypot(a.p.x-ox,a.p.z-oz)*.65))||a.p.y<=top){a.p.y=top;if(next>height(a.p.x,a.p.z)+.01)chaseSlope.set(0,0,0);else slope(a.p.x,a.p.z,chaseSlope);const impact=Math.max(0,-a.v.y);a.v.y=chaseSlope.x*a.v.x+chaseSlope.z*a.v.z;a.ground=true;if(chaseTime<(a.lanceBounceUntil||0)&&!wasGround&&impact>12){chaseNormal.set(-chaseSlope.x,1,-chaseSlope.z).normalize();a.v.addScaledVector(chaseNormal,Math.min(32,impact*.20));a.p.y+=.05;a.ground=false;}if(g&&a.form>.55&&!huntDive&&!huntDrop&&onSurfaceSand(a.p.x,a.p.z,oldBottom)&&chaseTime-(a.lastSkimAt??-100)>.55){a.v.y=Math.max(a.v.y,glideSandRebound(hs,impact));a.p.y+=.02;a.ground=false;a.lastSkimAt=chaseTime;}}chaseContact(a,oldBottom);if(isFFA()&&ffaRange(a.p)>FFA_OUTER){const d=ffaRange(a.p);a.v.x+=(FFA_X-a.p.x)/d*95*dt;a.v.z+=(FFA_Z-a.p.z)/d*95*dt;}a.roll=(a.roll+hs*dt*.4*(1-a.form))%(Math.PI*2);}
@@ -4145,8 +4165,129 @@ function teamRetreatDecision(a,target=null){
 function teamDecision(a){if(teamRetreatDecision(a))return true;return false;}
 function squadMotion(a){return isCoop()||isTeamElimination()&&(teamRoundResult==='ROUND WON'&&a.team===0||a.eliminationIncoming); }
 function applySquadSteer(a,dt){const q=a.squadSteer;if(!q||a.bump>.08)return;let ax=(q.x-a.v.x)*2.4,az=(q.z-a.v.z)*2.4,m=Math.hypot(ax,az),cap=isCoop()&&a.team===0?70:a.ground?52:38;if(m>cap){ax*=cap/m;az*=cap/m;}a.v.x+=ax*dt;a.v.z+=az*dt;if(a.glide&&!a.ground&&!(isCoop()&&a.team===0)){const floor=height(a.p.x,a.p.z)+4,dy=Math.max(floor,q.y)-a.p.y;a.v.y+=chaseClamp(dy*.38-a.v.y*.9,-24,24)*dt;}}
+// V241: committed attack runs. No changes to projectile damage, lock ranges,
+// target detection, gravity, or actual collision integration.
+const AIR_RUN_MIN_ENERGY=.18;
+function airRunPhase(a,r,phase,span){
+ r.phase=phase;r.since=chaseTime;r.until=chaseTime+span;
+ if(phase!=='attack')a.aiBurst=null;
+}
+function airRunIncoming(a){
+ // Predict near misses using the relative velocity of actual visible projectiles.
+ // A brief look-ahead, reaction gate, and cooldown keep this from being perfect dodging.
+ for(const shot of photonShots){
+  if(shot.owner===a||(factionMode()&&shot.sourceTeam===a.team)||
+     (!shot.reflected&&shot.enemy&&!isFFA()&&!isCoop()))continue;
+  const dx=shot.p.x-a.p.x,dy=shot.p.y-a.p.y,dz=shot.p.z-a.p.z;
+  if(dx*dx+dy*dy+dz*dz>1250*1250)continue;
+  const vx=shot.v.x-a.v.x,vy=shot.v.y-a.v.y,vz=shot.v.z-a.v.z,vv=vx*vx+vy*vy+vz*vz;
+  if(vv<1)continue;
+  const t=-(dx*vx+dy*vy+dz*vz)/vv;
+  if(t<.075||t>.48)continue;
+  const x=dx+vx*t,y=dy+vy*t,z=dz+vz*t;
+  if(x*x+y*y+z*z<32*32)return true;
+ }
+ return false;
+}
+function airRunCommand(a,r,aim,speed,altitude){
+ // Use the same obstacle planner as ordinary navigation. Sample upcoming
+ // terrain and roofs; do not force altitude or teleport velocity.
+ const hs=Math.hypot(a.v.x,a.v.z);
+ if(isFFA()&&ffaRange(a.p)>FFA_RADIUS-340){
+  const home=Math.atan2(FFA_X-a.p.x,-(FFA_Z-a.p.z));
+  const look={x:a.p.x+Math.sin(aim)*400,z:a.p.z-Math.cos(aim)*400};
+  if(ffaRange(look)>FFA_RADIUS+120)aim+=chaseAngle(home-aim)*.65;
+ }
+ a.aim=arenaClearHeading(a,aim,hs);
+ const floor=aiPatrolTerrain(a,a.aim),safe=Math.max(floor+32,altitude);
+ a.airRunMotion={speed:Math.min(speed,chaseSpeedLimit(a.id,a.boost>0,true)),y:safe};
+ a.squadSteer=null;a.airCounter=null;a.huntSearchSlow=false;a.huntNear=false;
+ a.flightStage='flight';a.huntRoute='escape';
+}
+function aiAttackRun(a,target,track){
+ if(!a.glide||a.ground||a.form<.72||a.energy<AIR_RUN_MIN_ENERGY||
+    a.bump>.10||a.huntQuiet||a.huntSearchSlow||a.teamRetreat||a.teamAdvance||
+    a.huntApproaching||a.shieldChargingActive||a.lanceCharging||
+    (a.huntGuide&&!a.huntIntroduced)||a.coopReturn||
+    !track?.visible||!aiCounterTargetValid(a,target)||
+    isTeamBattle()&&teamRoundResult!==null||
+    isFFA()&&ffaRange(a.p)>FFA_RADIUS+120){a.airRun=null;return false;}
+ const p=target==='player'?pos:target.p,tv=target==='player'?vel:target.v;
+ const dx=p.x-a.p.x,dz=p.z-a.p.z,d=Math.hypot(dx,dz),distance=a.p.distanceTo(p),hs=Math.hypot(a.v.x,a.v.z);
+ if(distance>1600){a.airRun=null;return false;}
+ let r=a.airRun;
+ if(!r||r.target!==target){
+  const side=(a.id%2?1:-1)*(Math.random()<.25?-1:1);
+  r=a.airRun={target,phase:'approach',since:chaseTime,until:chaseTime+8,side,
+   lane:38+Math.random()*24,high:24+(a.id%3)*13,fired:false};
+  a.aiBurst=null;
+ }
+ // Don't retarget halfway through a committed pass unless contact is lost.
+ a.ffaTargetTime=Math.max(a.ffaTargetTime||0,.35);
+ const bearing=Math.atan2(dx,-dz),offAxis=Math.abs(chaseAngle(bearing-a.heading));
+ const closing=d>1?((a.v.x-tv.x)*dx+(a.v.z-tv.z)*dz)/d:0;
+ const speed=Math.min(235,Math.max(160,Math.hypot(tv.x,tv.z)+40));
+ if(r.phase!=='evade'&&chaseTime>=(a.airEvadeReady||0)&&
+    (chaseTime-(a.aiLastDamage??-Infinity)<.24||airRunIncoming(a))){
+  // Not every pilot reacts, and a reaction opportunity has a real cooldown.
+  a.airEvadeReady=chaseTime+3.8+Math.random()*2.2;
+  if(Math.random()<(difficulty==='easy'?.46:difficulty==='medium'?.65:.82)){
+   r.evadeHeading=a.heading+r.side*(.65+Math.random()*.35);
+   r.evadeY=a.p.y+(a.id%3===0?-26:42);
+   airRunPhase(a,r,'evade',.9+Math.random()*.35);
+  }
+ }
+ if(r.phase==='evade'){
+  if(chaseTime<r.until){airRunCommand(a,r,r.evadeHeading,Math.max(140,hs),r.evadeY);return true;}
+  r.passHeading=a.heading;airRunPhase(a,r,'pass',1.3);
+ }
+ if(r.phase==='approach'&&(d<620&&offAxis<.75||d<170)){
+  r.fired=false;airRunPhase(a,r,'attack',3.2);
+ }
+ if(r.phase==='attack'&&(d<105||d<300&&closing< -20&&r.fired||chaseTime>=r.until)){
+  r.passHeading=a.heading;airRunPhase(a,r,'pass',1.65+Math.random()*.45);
+ }
+ if(r.phase==='pass'&&chaseTime>=r.until){
+  // Continue to move away on the same bearing before banking back.
+  airRunPhase(a,r,'reposition',3.8+Math.random()*.65);
+ }
+ if(r.phase==='reposition'&&((d>420&&offAxis<.62&&chaseTime-r.since>.8)||chaseTime>=r.until)){
+  r.fired=false;airRunPhase(a,r,'approach',8);
+ }
+ if(r.phase==='pass'){
+  airRunCommand(a,r,r.passHeading,speed,a.p.y+8);return true;
+ }
+ if(r.phase==='reposition'){
+  // A wide turn on a consistent side rather than pointing back and forth
+  // at the target every tenth of a second.
+  const offset=chaseClamp((520-d)/460,-.2,.92)*r.side;
+  let aim=bearing+offset;
+  if(offAxis>2.45)aim=a.heading+r.side*1.35;
+  airRunCommand(a,r,aim,Math.max(125,Math.min(170,speed)),p.y+r.high+25);
+  return true;
+ }
+ // The strike path goes a little to one side of the target to avoid collisions.
+ const lead=chaseClamp(d/Math.max(180,hs+50),.10,1.15);
+ const side=r.lane*(r.phase==='approach'?1.65:1)*r.side;
+ const lx=dx+tv.x*lead+Math.cos(bearing)*side,lz=dz+tv.z*lead+Math.sin(bearing)*side;
+ const aim=Math.atan2(lx,-lz);
+ airRunCommand(a,r,aim,speed,p.y+r.high+(r.phase==='approach'?30:0));
+ // Occasional powered approach using the existing E boost and resource cost.
+ if(r.phase==='approach'&&d>800&&hs<150&&a.energy>.78&&a.boost<=0&&a.boostCD<=0&&
+    Math.abs(chaseAngle(a.aim-a.heading))<.25&&(!isFFA()||ffaRange(a.p)<FFA_RADIUS-500)){
+  a.energy-=.30;a.boost=BOOST_DURATION;a.boostCD=5.5;chaseEvent(a,'boost');
+ }
+ if(r.phase==='attack'&&!r.fired&&distance>125&&distance<620&&
+    offAxis<.68&&aiFireReady(track)&&a.huntFireCD<=0){
+  // One sustained ordinary burst per attack run. The actual fire check
+  // still enforces line-of-sight, accuracy, dust and available energy.
+  if(combatEnemyShot(a,target))r.fired=true;
+ }
+ return true;
+}
 function ffaDecision(a){a.huntSearchSlow=false;if(!a.shieldChargingActive)a.shieldCharging=0;a.shieldChargingActive=false;a.huntQuiet=false;a.huntNear=false;a.huntLamp=false;a.huntRoute='escape';a.huntFireCD=(a.huntFireCD||0)-.1;a.squadSteer=null;const target=ffaTarget(a);a.aiHideBraking=false;if(teamRetreatDecision(a,target))return;const track=aiObserve(a,target);if(a.teamAdvance){const distance=ffaRange(a.p);if((track.visible&&target&&a.p.distanceTo(target==='player'?pos:target.p)<1100)||distance<650)a.teamAdvance=false;else{a.huntHostile=false;a.huntQuiet=false;a.huntRoute='escape';a.aim=arenaClearHeading(a,Math.atan2(FFA_X-a.p.x,-(FFA_Z-a.p.z)),Math.hypot(a.v.x,a.v.z));if(a.boostCD<=0&&a.boost<=0&&a.energy>.65&&Math.abs(chaseAngle(a.aim-a.heading))<.3){a.energy-=.30;a.boost=BOOST_DURATION;a.boostCD=5;chaseEvent(a,'boost');}return;}}if(aiNightHide(a,track))return;if(!track.visible&&aiIsDark()&&ffaRange(a.p)<FFA_RADIUS-400){if(!a.aiArenaPatrolCenter||track.last&&a.aiArenaPatrolCenter.distanceTo(track.last)>100)a.aiArenaPatrolCenter=(track.last||track.search||a.p).clone();aiSearchPatrol(a,a.aiArenaPatrolCenter,Math.hypot(a.v.x,a.v.z));return;}a.aiArenaPatrolCenter=null;const tp=track.visible?(target==='player'?pos:target?.p):track.search||track.last,tv=track.visible?(target==='player'?vel:target?.v):aiZeroVelocity,rad=ffaRange(a.p),home=Math.atan2(FFA_X-a.p.x,-(FFA_Z-a.p.z)),hs=Math.hypot(a.v.x,a.v.z),d=tp?a.p.distanceTo(tp):Infinity;a.huntHostile=target==='player'&&track.visible;let aim=tp?Math.atan2(tp.x-a.p.x+tv.x*Math.min(1,d/240),-(tp.z-a.p.z+tv.z*Math.min(1,d/240))):home;if(d<65)aim+=Math.PI*.65;if(rad>FFA_RADIUS||!tp)aim=home;else if(rad>FFA_RADIUS-650)aim+=chaseAngle(home-aim)*.48;
  a.aim=arenaClearHeading(a,aim,hs);
+ if(aiAttackRun(a,target,track))return;
  if(a.energy<.16){a.glide=false;a.flightStage='roll';return;}a.shieldCharging=0;if(a.glide){a.flightStage='flight';if(a.energy<.15||a.flightAge>10&&d<150){a.glide=false;a.flightStage='landing';a.flightAge=0;}}else if(a.ground&&a.pulseCD<=0&&a.energy>.26&&d>55&&d<1650){a.glide=true;a.flightStage='flight';a.flightAge=0;a.flightGround=0;a.v.y=65;a.ground=false;a.pulseCD=5;a.fx.pulse=1;chaseEvent(a,'pulse');}else if(!a.ground&&a.energy>.45&&a.flightAge>2&&d>120){a.glide=true;a.flightStage='flight';a.flightAge=0;}
  if(track.visible&&track.locked&&tp&&a.glide&&a.form>.72&&d>35&&d<1150&&a.huntFireCD<=0)combatEnemyShot(a,target);if(a.boostCD<=0&&a.boost<=0&&d>400&&rad<FFA_RADIUS-500&&a.energy>.55&&Math.abs(chaseAngle(a.aim-a.heading))<.35){a.energy-=.30;a.boost=BOOST_DURATION;a.boostCD=5;chaseEvent(a,'boost');}}
 // Scout flees on the ground. Responders fly to the caller's recorded coordinates, never the player's hidden position.
@@ -4174,6 +4315,7 @@ function huntDistressDecision(a){
   const lead=Math.min(1.1,d/240),aim=Math.atan2(tp.x-a.p.x+tv.x*lead,-(tp.z-a.p.z+tv.z*lead));a.aim=arenaClearHeading(a,aim,hs);
  if(a.energy<.12){a.glide=false;a.flightStage='roll';return;}
  if(a.ground&&a.energy>.22&&a.pulseCD<=0&&d>35){a.glide=true;a.flightStage='flight';a.flightAge=0;a.ground=false;a.v.y=62;a.pulseCD=4;a.fx.pulse=1;chaseEvent(a,'pulse');}
+ if(aiAttackRun(a,target,track))return;
  if(a.glide&&track.locked&&a.form>.72&&d>35&&d<1150&&a.huntFireCD<=0)combatEnemyShot(a,target);
  if(a.glide&&a.boostCD<=0&&a.boost<=0&&d>550&&a.energy>.50&&Math.abs(chaseAngle(aim-a.heading))<.4){a.energy-=.30;a.boost=BOOST_DURATION;a.boostCD=4;chaseEvent(a,'boost');}
 }
@@ -4193,6 +4335,7 @@ function coopAllyDecision(a){
  if(a.coopReturn&&a.energy<.18&&teamRetreatDecision(a,target))return;
  if(!a.coopReturn&&target&&track.visible&&d<1250&&pd<950&&!playerWreck){const q=target.p,tv=target.v,lead=Math.min(.8,d/240);a.aim=arenaClearHeading(a,Math.atan2(q.x-a.p.x+tv.x*lead,-(q.z-a.p.z+tv.z*lead)),hs);
   if(a.energy<.12){a.glide=false;a.flightStage='roll';return;}if(a.ground&&a.pulseCD<=0&&a.energy>.24&&d>35){a.glide=true;a.flightStage='flight';a.ground=false;a.v.y=62;a.pulseCD=4;a.fx.pulse=1;chaseEvent(a,'pulse');}else if(a.glide)a.flightStage='flight';
+  if(aiAttackRun(a,target,track))return;
   if(a.glide&&a.form>.72&&track.locked&&d>35&&d<1150&&a.huntFireCD<=0)combatEnemyShot(a,target);return;
  }
  if(!a.coopReturn&&target&&aiIsDark()&&track.last&&chaseTime-track.seenAt<12&&pd<650&&a.energy>.25&&!playerWreck){aiSearchPatrol(a,track.last,hs);return;}
@@ -4933,7 +5076,7 @@ function aiShotAim(a,target,counter=false){
  return {origin,dir,spread};
 }
 function combatEnemyShot(a,target='player',counterShot=false){
- if(a.lanceCharging||a.aiBurst||a.energy<AI_SHOT_COST||a.huntFireCD>0)return false;const aim=aiShotAim(a,target,counterShot);if(!aim)return false;
+ if(a.airRunMotion&&a.airRun?.phase!=='attack'||a.lanceCharging||a.aiBurst||a.energy<AI_SHOT_COST||a.huntFireCD>0)return false;const aim=aiShotAim(a,target,counterShot);if(!aim)return false;
  a.aiBurst={target,counter:counterShot,left:SHOT_BURST_COUNT,next:chaseTime+SHOT_CHARGE_TIME};if(counterShot&&a.airCounter)a.airCounter.fired=true;return true;
 }
 function aiBurstStep(a){const b=a.aiBurst;if(!b)return;if(!a.glide||a.teamRetreat||a.shieldChargingActive||a.huntQuiet||!aiCounterTargetValid(a,b.target)){a.aiBurst=null;a.huntFireCD=.45;return;}if(chaseTime+1e-8<b.next)return;const aim=aiShotAim(a,b.target,b.counter&&!!a.airCounter);

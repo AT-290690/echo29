@@ -920,9 +920,55 @@ function resolveRampEntry(oldX,oldZ,p,v,radius,onHit=null){const r=rampAt(p.x,p.
  const reflected=(outsideX||outsideZ)&&onHit&&onHit(nx/n,0,nz/n);
  if(outsideX){p.x=oldX;if(!reflected)v.x=0;}if(outsideZ){p.z=oldZ;if(!reflected)v.z=0;}return outsideX||outsideZ;
 }
-const TRACK_N=80,trackPoints=Array.from({length:TRACK_N},()=>new T.Vector4(0,0,-1e6,0)),trackCenter={value:new T.Vector2()},trackLast=new T.Vector2(),trackClock={value:0};let trackActive=false,trackDirty=true,trackDrawTime=-1,trackTextureEmpty=false;
-const TRACK_SIZE=512,TRACK_SPAN=640,trackCanvas=document.createElement('canvas');trackCanvas.width=trackCanvas.height=TRACK_SIZE;const trackCtx=trackCanvas.getContext('2d');const trackTex=new T.CanvasTexture(trackCanvas);trackTex.generateMipmaps=false;trackTex.minFilter=T.LinearFilter;trackTex.magFilter=T.LinearFilter;trackTex.wrapS=trackTex.wrapT=T.ClampToEdgeWrapping;const trackUniform={value:trackTex};
-function updateTracks(force=false){if(!hasSand()&&!force)return;if(!force&&elapsed-trackDrawTime<.065)return;if(!force&&!trackDirty&&elapsed-trackDrawTime<.3)return;const anyTrack=trackPoints.some(p=>p.w>=.5&&elapsed-p.z<=10);if(!force&&!trackDirty&&!anyTrack&&trackTextureEmpty)return;trackTextureEmpty=!anyTrack;trackDrawTime=elapsed;trackDirty=false;trackCenter.value.set(Math.round(pos.x/64)*64,Math.round(pos.z/64)*64);const c=trackCtx,k=TRACK_SIZE/TRACK_SPAN,ox=trackCenter.value.x,oz=trackCenter.value.y;c.globalAlpha=1;c.fillStyle='#000';c.fillRect(0,0,TRACK_SIZE,TRACK_SIZE);c.lineCap='round';c.lineJoin='round';for(let pass=0;pass<2;pass++){c.strokeStyle=pass?'#ffff00':'#ff0000';c.lineWidth=(pass?4.4:9.0)*k;for(let i=TRACK_N-2;i>=0;i--){const a=trackPoints[i],b=trackPoints[i+1];if(a.w<.5||b.w<.5||elapsed-b.z>10||Math.hypot(a.x-b.x,a.y-b.y)>38)continue;c.globalAlpha=Math.max(0,1-(elapsed-b.z)/10);c.beginPath();c.moveTo((a.x-ox)*k+TRACK_SIZE/2,(a.y-oz)*k+TRACK_SIZE/2);c.lineTo((b.x-ox)*k+TRACK_SIZE/2,(b.y-oz)*k+TRACK_SIZE/2);c.stroke();}}c.globalAlpha=1;trackTex.needsUpdate=true;}
+// V273: contact footprints are independent of optical cloak and follow the actual hull form.
+const TRACK_N=160,trackPoints=Array.from({length:TRACK_N},()=>new T.Vector4(0,0,-1e6,0)),trackCenter={value:new T.Vector2()},trackLast=new T.Vector2(),trackClock={value:0};let trackActive=false,trackDirty=true,trackDrawTime=-1,trackTextureEmpty=false;
+const TRACK_SIZE=mobileDevice?768:1024,TRACK_SPAN=640,trackCanvas=document.createElement('canvas');trackCanvas.width=trackCanvas.height=TRACK_SIZE;const trackCtx=trackCanvas.getContext('2d');const trackTex=new T.CanvasTexture(trackCanvas);trackTex.generateMipmaps=false;trackTex.minFilter=T.LinearFilter;trackTex.magFilter=T.LinearFilter;trackTex.wrapS=trackTex.wrapT=T.ClampToEdgeWrapping;const trackUniform={value:trackTex};
+const contactStamp=document.createElement('canvas');contactStamp.width=contactStamp.height=64;
+{const c=contactStamp.getContext('2d'),g=c.createRadialGradient(32,32,0,32,32,32);
+ g.addColorStop(0,'rgba(255,255,0,1)');g.addColorStop(.39,'rgba(255,230,0,1)');g.addColorStop(.63,'rgba(255,65,0,.96)');g.addColorStop(.78,'rgba(200,8,0,.65)');g.addColorStop(1,'rgba(0,0,0,0)');
+ c.fillStyle=g;c.fillRect(0,0,64,64);}
+function trailFootprint(form,heading,dx=0,dz=0){
+ const f=T.MathUtils.smoothstep(form,.18,.8),edge=Math.min(1,Math.hypot(dx,dz)/2.5)*f;
+ // Round rolling groove; broad flattened belly when level, narrow local rim scrape when banked.
+ return {rx:T.MathUtils.lerp(3.15,4.8,f)*(1-.68*edge),rz:T.MathUtils.lerp(3.15,3.15,f)*(1-.24*edge),angle:edge>.15?Math.atan2(dz,dx):heading,edge,form:f};
+}
+function trailSample(points,connected,x,z,foot){
+ const last=points[0],distance=Math.hypot(x-last.x,z-last.y);
+ if(connected&&last.w&&distance<2.1&&elapsed-last.z<.055&&Math.abs((last.form||0)-foot.form)<.12&&Math.abs((last.edge||0)-foot.edge)<.2)return;
+ const p=points.pop();p.set(x,z,elapsed,1);Object.assign(p,foot);p.link=!!(connected&&last.w&&distance<45&&elapsed>=last.z&&elapsed-last.z<.22);points.unshift(p);trackDirty=true;
+}
+function updateTracks(force=false){
+ if(!hasSand()&&!force)return;if(!force&&elapsed-trackDrawTime<.065)return;
+ if(!force&&!trackDirty&&elapsed-trackDrawTime<.3)return;
+ trackDrawTime=elapsed;trackDirty=false;trackCenter.value.set(Math.round(pos.x/64)*64,Math.round(pos.z/64)*64);
+ const c=trackCtx,k=TRACK_SIZE/TRACK_SPAN,ox=trackCenter.value.x,oz=trackCenter.value.y,half=TRACK_SIZE/2;
+ // Same world-space sand texture for player and all nearby AI; no cloak-dependent branching.
+ const histories=[trackPoints,...chaseActors.map(a=>a.fx?.trackPoints).filter(Boolean)];
+ let any=false;
+ c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-over';c.globalAlpha=1;c.fillStyle='#000';c.fillRect(0,0,TRACK_SIZE,TRACK_SIZE);
+ c.globalCompositeOperation='lighten';
+ const stamp=(x,z,rx,rz,angle,age)=>{
+  if(Math.abs(x-ox)>TRACK_SPAN/2+8||Math.abs(z-oz)>TRACK_SPAN/2+8||age<0||age>10)return;
+  any=true;const cs=Math.cos(angle),sn=Math.sin(angle);
+  c.globalAlpha=Math.pow(Math.max(0,1-age/10),1.2);
+  c.setTransform(cs*rx*k,sn*rx*k,-sn*rz*k,cs*rz*k,(x-ox)*k+half,(z-oz)*k+half);
+  c.drawImage(contactStamp,-1,-1,2,2);
+ };
+ for(const points of histories)for(let i=points.length-1;i>=0;i--){
+  const a=points[i],age=elapsed-a.z;if(!a.w||age<0||age>10)continue;
+  if(Math.abs(a.x-ox)>TRACK_SPAN/2+48||Math.abs(a.y-oz)>TRACK_SPAN/2+48)continue;
+  const b=points[i+1],rx=a.rx||3.15,rz=a.rz||3.15,angle=a.angle||0;
+  if(!a.link||!b?.w){stamp(a.x,a.y,rx,rz,angle,age);continue;}
+  const len=Math.hypot(a.x-b.x,a.y-b.y);
+  if(len>45||elapsed-b.z>10){stamp(a.x,a.y,rx,rz,angle,age);continue;}
+  // Overlapping soft footprints sweep the curved path continuously, including its rounded final cap.
+  const count=Math.max(1,Math.ceil(len/Math.max(.85,Math.min(rx,rz,b.rx||rx,b.rz||rz)*.65)));
+  const turn=Math.atan2(Math.sin(angle-(b.angle||0)),Math.cos(angle-(b.angle||0)));
+  for(let j=1;j<=count;j++){const t=j/count;stamp(T.MathUtils.lerp(b.x,a.x,t),T.MathUtils.lerp(b.y,a.y,t),T.MathUtils.lerp(b.rx||rx,rx,t),T.MathUtils.lerp(b.rz||rz,rz,t),(b.angle||0)+turn*t,T.MathUtils.lerp(elapsed-b.z,age,t));}
+ }
+ c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-over';c.globalAlpha=1;
+ if(any||!trackTextureEmpty||force)trackTex.needsUpdate=true;trackTextureEmpty=!any;
+}
 const trackGLSL=`uniform sampler2D sandTracks;uniform vec2 trackCenter;uniform float sandTime;
 vec2 sandRut(vec2 p){vec2 q=(p-trackCenter)/640.+.5;if(q.x<=0.||q.x>=1.||q.y<=0.||q.y>=1.)return vec2(0.);return texture2D(sandTracks,vec2(q.x,1.-q.y)).rg;}`;
 const aerialHaze={value:0};
@@ -951,7 +997,7 @@ varying vec3 terrainP;uniform float worldType,nightMix,ruinPower,aerialHaze;unif
  vec2 sp=terrainP.xz; diffuseColor.rgb*=sandTint;
  if(worldType<2.5){
   float warp=4.8*sandNoise(sp*.025)+1.3*sin(sp.x*.043);
-  vec2 track=sandRut(sp);float rut=track.g;float berm=max(0.,track.r-rut);float phase=sp.y*2.35+sp.x*.73+warp+rut*1.8;
+  vec2 track=sandRut(sp);float rut=track.g;float berm=max(0.,track.r-rut);float breakup=.86+.14*sandNoise(sp*1.4);rut*=breakup;berm*=breakup;float phase=sp.y*2.35+sp.x*.73+warp+rut*1.8;
   float fade=1.-smoothstep(.6,2.8,fwidth(phase));
   float ripple=sin(phase)*.62+sin(phase*2.+.8)*.21;
   float grain=sandHash(floor(sp*10.));float grainFade=1.-smoothstep(.035,.28,length(fwidth(sp)));
@@ -1102,7 +1148,29 @@ const sand=new T.Points(sandGeo,new T.ShaderMaterial({transparent:true,depthWrit
 const sandState=Array.from({length:sandCount},()=>({x:0,y:0,z:0,vx:0,vy:0,vz:0,life:0,max:1,sz:0,k:0,blast:false}));let sandIndex=0,sandCarry=0;
 const WAKE_N=TRACK_N-1,wakeP=new Float32Array(WAKE_N*18),wakeUV=new Float32Array(WAKE_N*12),wakeA=new Float32Array(WAKE_N*6),wakeGeo=new T.BufferGeometry();wakeGeo.setAttribute('position',new T.BufferAttribute(wakeP,3).setUsage(T.DynamicDrawUsage));wakeGeo.setAttribute('uv',new T.BufferAttribute(wakeUV,2).setUsage(T.DynamicDrawUsage));wakeGeo.setAttribute('opacity',new T.BufferAttribute(wakeA,1).setUsage(T.DynamicDrawUsage));wakeGeo.setDrawRange(0,0);
 const wake=new T.Mesh(wakeGeo,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{time:terrainTime,worldType:terrainWorld,nightMix:nightMix,duskMix:duskMix,sandFXTint:sandFXTint},vertexShader:`attribute float opacity;varying float a;varying vec2 q;void main(){a=opacity;q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`varying float a;varying vec2 q;uniform float time,worldType,nightMix,duskMix;uniform vec3 sandFXTint;void main(){float e=1.-smoothstep(.12,1.,abs(q.x));float curl=.72+.28*sin(q.y*19.+q.x*9.-time*3.+sin(q.y*7.)*1.7);float c=.80+.20*sin(q.y*39.+q.x*14.);vec3 col=sandFXTint*.88;gl_FragColor=vec4(col,a*e*e*curl*c);}`}));wake.frustumCulled=false;scene.add(wake);
-function updateWake(){let n=0;for(let i=TRACK_N-2;i>=0;i--){const a=trackPoints[i],b=trackPoints[i+1],age=elapsed-a.z,old=elapsed-b.z;if(a.w<.5||b.w<.5||old>1.35||age<0)continue;let dx=a.x-b.x,dz=a.y-b.y,len=Math.hypot(dx,dz);if(len<.1||len>38)continue;dx/=len;dz/=len;for(const [p,side] of [[a,-1],[b,-1],[a,1],[a,1],[b,-1],[b,1]]){const t=elapsed-p.z,width=2.6+t*4.6,shift=t*t*(2.1+windNow*.35),x=p.x+dz*side*width+shift,z=p.y-dx*side*width;wakeP[n*3]=x;wakeP[n*3+1]=rawHeight(x,z)+.65+t*.7;wakeP[n*3+2]=z;wakeUV[n*2]=side;wakeUV[n*2+1]=p.z;wakeA[n]=.26*Math.max(0,1-t/1.35);n++;}}const hadWake=wakeGeo.drawRange.count>0;wakeGeo.setDrawRange(0,n);if(n||hadWake)for(const a of Object.values(wakeGeo.attributes))a.needsUpdate=true;}
+function renderSandWake(points,geo,positions,uv,opacity){
+ let n=0;
+ const linked=(a,b)=>a?.w&&b?.w&&a.link&&Math.hypot(a.x-b.x,a.y-b.y)<45;
+ const edge=(i,side)=>{
+  const p=points[i],newer=points[i-1],older=points[i+1],t=elapsed-p.z;
+  const before=linked(p,older),after=linked(newer,p);
+  let dx=0,dz=0;
+  if(before){const l=Math.hypot(p.x-older.x,p.y-older.y)||1;dx+=(p.x-older.x)/l;dz+=(p.y-older.y)/l;}
+  if(after){const l=Math.hypot(newer.x-p.x,newer.y-p.y)||1;dx+=(newer.x-p.x)/l;dz+=(newer.y-p.y)/l;}
+  const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+  const tip=after?1:.16,fade=T.MathUtils.smoothstep(t,0,.09)*(1-T.MathUtils.smoothstep(t,.95,1.35));
+  const width=((p.rx||3.15)*.82+t*4.6)*tip,shift=t*t*(2.1+windNow*.35);
+  const x=p.x+dz*side*width+shift,z=p.y-dx*side*width;
+  positions[n*3]=x;positions[n*3+1]=rawHeight(x,z)+.55+t*.65;positions[n*3+2]=z;
+  uv[n*2]=side;uv[n*2+1]=p.z;opacity[n]=.25*fade*(after?1:.15);n++;
+ };
+ for(let i=points.length-2;i>=0;i--){
+  const a=points[i],b=points[i+1];if(!linked(a,b)||elapsed-b.z>1.35||elapsed-a.z<0||Math.hypot(a.x-b.x,a.y-b.y)<.05)continue;
+  for(const [j,side] of [[i,-1],[i+1,-1],[i,1],[i,1],[i+1,-1],[i+1,1]])edge(j,side);
+ }
+ const had=geo.drawRange.count>0;geo.setDrawRange(0,n);if(n||had)for(const a of Object.values(geo.attributes))a.needsUpdate=true;
+}
+function updateWake(){renderSandWake(trackPoints,wakeGeo,wakeP,wakeUV,wakeA);}
 // Match the two triangles of each rendered dune cell, including the coarser phone mesh.
 function duneMeshY(x,z){
  const cx=Math.round(x/SIZE),cz=Math.round(z/SIZE),m=chunks.get(cx+','+cz);
@@ -2682,9 +2750,9 @@ let evadeTime=0,evadeCooldown=0,evadeSide=0,evadeRequest=0,lastBankKey='',lastBa
 addEventListener('keydown',e=>{if(!started||paused||introActive||e.repeat||!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(e.code))return;const side=['KeyA','ArrowLeft'].includes(e.code)?-1:1,now=performance.now();if(lastBankKey===String(side)&&now-lastBankTap<260){evadeRequest=side;lastBankTap=-Infinity;}else{lastBankKey=String(side);lastBankTap=now;}});
 addEventListener('blur',()=>{evadeRequest=0;mobileCombatBrake=false;lastBankTap=-Infinity;});
 function step(dt){
-  if(openingBuried){buriedOpeningStep(dt);return;}
+  if(openingBuried){trackActive=false;buriedOpeningStep(dt);return;}
   if(introActive)introAge+=dt;
-  if(playerWreck){wreckPlayerStep(dt);return;}playerRecoverGrace=Math.max(0,playerRecoverGrace-dt);
+  if(playerWreck){trackActive=false;wreckPlayerStep(dt);return;}playerRecoverGrace=Math.max(0,playerRecoverGrace-dt);
   if(lanceRecoilLeft>0){const part=Math.min(dt,lanceRecoilLeft);vel.addScaledVector(lanceViewDirection,-20*part/.32);lanceRecoilLeft-=part;}
   playerBump=Math.max(0,playerBump-dt);ruinGlideLock=Math.max(0,ruinGlideLock-dt);
   prevPos.copy(pos);prevForm=form;elapsed+=dt;
@@ -2773,8 +2841,14 @@ function step(dt){
   hs=Math.hypot(vel.x,vel.z);if(brakeSmooth>.001&&hs>0&&((!boosting&&!pulseMode)||pressed('KeyS','ArrowDown'))){const next=Math.max(0,hs*Math.exp(-dt*brakeSmooth*(glide?1.35:1.10))-dt*brakeSmooth*20);const factor=next/hs;vel.x*=factor;vel.z*=factor;if(grounded)vel.y*=factor;hs=next;}
   updateStationaryShield(dt);
   bank=damp(bank,-steerSmooth*(.22+Math.min(hs/600,.32))*(combatTurn?1.45:1)-evadeSide*evadeStrength*.55+(grounded?0:windNow*.0045),5,dt);roll=(roll+dt*(grounded?Math.hypot(hs,vel.y):hs*.60)*.40*(1-form))%(Math.PI*2);
-  // Record contact only, not airborne trajectories; adjoining samples create a continuous sand furrow.
-  if(hasSand()){trackClock.value+=dt;const p=trackPoints[0];if(grounded&&hs>8&&onSurfaceSand(pos.x,pos.z,pos.y-(2.5-1.35*form))){if(!trackActive||Math.hypot(pos.x-trackLast.x,pos.z-trackLast.y)>5.5||trackClock.value>.14){for(let i=TRACK_N-1;i>0;i--)trackPoints[i].copy(trackPoints[i-1]);trackPoints[0].set(pos.x,pos.z,elapsed,1);trackLast.set(pos.x,pos.z);trackDirty=true;trackClock.value=0;trackActive=true;}}else if(trackActive){for(let i=TRACK_N-1;i>0;i--)trackPoints[i].copy(trackPoints[i-1]);p.set(pos.x,pos.z,elapsed,0);trackActive=false;trackDirty=true;}}
+  // Record the sand contact, not the centre of an airborne disc. Skim position is from hull/dune collision.
+  if(hasSand()){
+   const bottom=pos.y-(2.5-1.35*form),onSand=onSurfaceSand(pos.x,pos.z,bottom);
+   const rim=form>.4&&skimSpray>.5&&onSand&&pos.y-duneMeshY(pos.x+skimX,pos.z+skimZ)<4.4;
+   const contact=hs>5&&onSand&&(grounded||rim&&vel.y<8);
+   if(contact){const dx=rim?skimX:0,dz=rim?skimZ:0;trailSample(trackPoints,trackActive,pos.x+dx,pos.z+dz,trailFootprint(form,heading,dx,dz));trackActive=true;}
+   else trackActive=false;
+  }else trackActive=false;
   
 
 }
@@ -2864,7 +2938,7 @@ function present(dt,alpha){
     camera.rotateX(k*(.012*Math.cos(67*elapsed)+.006*Math.sin(101*elapsed)));
     camera.rotateZ(k*.009*Math.sin(54*elapsed));
    }
-   const flightView=flightFov(69+Math.min(hs*.087,20)+boostCameraPull*.37,camera.aspect),fov=damp(camera.fov,introActive?T.MathUtils.lerp(arrivalFov,flightView,arrivalAcquire):flightView,3.3,dt);if(Math.abs(fov-camera.fov)>.005){camera.fov=fov;camera.updateProjectionMatrix();}sky.position.copy(camera.position);sky.material.uniforms.time.value=elapsed;sky.material.uniforms.eye.value.copy(camera.position);terrainTime.value=elapsed;for(let i=0;i<blueLights.length;i++){const l=blueLights[i],r=hasRuins()?deckAt(renderPos.x,renderPos.z):null;l.position.z=renderPos.z;l.position.y=92;const span=r?r.w*.5:550;l.position.x=T.MathUtils.clamp(renderPos.x+(i?1:-1)*165,-span,span);l.intensity=r?9500*ruinPower.value:0;}updateTracks();updateSand(dt,hs);
+   const flightView=flightFov(69+Math.min(hs*.087,20)+boostCameraPull*.37,camera.aspect),fov=damp(camera.fov,introActive?T.MathUtils.lerp(arrivalFov,flightView,arrivalAcquire):flightView,3.3,dt);if(Math.abs(fov-camera.fov)>.005){camera.fov=fov;camera.updateProjectionMatrix();}sky.position.copy(camera.position);sky.material.uniforms.time.value=elapsed;sky.material.uniforms.eye.value.copy(camera.position);terrainTime.value=elapsed;for(let i=0;i<blueLights.length;i++){const l=blueLights[i],r=hasRuins()?deckAt(renderPos.x,renderPos.z):null;l.position.z=renderPos.z;l.position.y=92;const span=r?r.w*.5:550;l.position.x=T.MathUtils.clamp(renderPos.x+(i?1:-1)*165,-span,span);l.intensity=r?9500*ruinPower.value:0;}updateSand(dt,hs);
   drawStreaks(dt,hs);weatherFX(dt,hs);stream(pos.x,pos.z);streamBudget();
   hudClock+=dt;if(showHud&&hudClock>=.055){hudClock=0;$('speed').textContent=String(Math.round(speed*3.6)).padStart(3,'0');$('alt').textContent='ALT '+Math.max(0,Math.round(clearance))+' M';$('charge').style.width=(energy*100)+'%';$('energyValue').textContent=Math.round(energy*100)+'%';$('charge').classList.toggle('low-energy',energy<playerBoostCost(glide?elapsed+Math.max(0,boostCooldown,boostLeft):elapsed));$('weather').textContent=(world==='desert'||world==='azure')?'DRY ATMOSPHERE':(world==='eclipse'?'SOLAR HAZE':hasRuins()?'CROSSWIND · '+(Math.abs(windNow)>18?'STRONG':Math.abs(windNow)>8?'MODERATE':'LIGHT'):'CROSSWIND');$('mode').textContent=chargingPulse()?(activeGameMode==='hunt'&&pulseMode==='chargeBall'&&playerShield<1&&shieldHoldGain<SHIELD_CHARGE_MAX?(shieldStopAge>=SHIELD_STOP_DELAY?'SHIELD RECHARGING':shieldStopAge>0?'HOLD TO RECHARGE':'STOPPING · HOLD Q'):`PULSE CHARGING ${Math.round(100*pulseChargeFraction())}%`):pulseMode?'GRAVITY PULSE':boostLeft>0?'BOOST FIELD':brakeSmooth>.4?'BRAKING':heavy?'HIGH GRAVITY':glide?'GLIDE FIELD':grounded?'SURFACE ROLL':'LOW GRAVITY';$('message').textContent=tutorialEnabled&&elapsed<noticeUntil?noticeText:'';updateAbilityHud();}
 }
@@ -3640,18 +3714,27 @@ function chaseSandBurst(a,power=.4){
  if(!chaseSandContact(a))return;const f=a.fx,count=Math.round((mobileDevice?85:170)*(.30+.70*power));
  for(let i=0;i<count;i++){const ang=i/count*Math.PI*2+(Math.random()-.5)*.14,dx=Math.cos(ang),dz=Math.sin(ang),r=1.6+Math.random()*4,large=Math.random()<.67?1:0,p=f.sandState[f.index++%f.sandCount];p.blast=true;p.k=large;p.x=a.p.x+dx*r;p.z=a.p.z+dz*r;p.y=rawHeight(p.x,p.z)+.35;const force=.55+power*.95,speed=(18+Math.random()*42)*force;p.vx=dx*speed+a.v.x*.09;p.vz=dz*speed+a.v.z*.09;p.vy=(large?3+Math.random()*7:7+Math.random()*14)*force;p.life=p.max=large?1.05+Math.random()*.85:.65+Math.random()*.65;p.sz=large?2.4+Math.random()*5:.13+Math.random()*.30;}
 }
-function chaseUpdateWake(a){const {wakeGeo,wakeP,wakeUV,wakeA,trackPoints}=a.fx;let n=0;for(let i=TRACK_N-2;i>=0;i--){const a=trackPoints[i],b=trackPoints[i+1],age=elapsed-a.z,old=elapsed-b.z;if(a.w<.5||b.w<.5||old>1.35||age<0)continue;let dx=a.x-b.x,dz=a.y-b.y,len=Math.hypot(dx,dz);if(len<.1||len>38)continue;dx/=len;dz/=len;for(const [p,side] of [[a,-1],[b,-1],[a,1],[a,1],[b,-1],[b,1]]){const t=elapsed-p.z,width=2.6+t*4.6,shift=t*t*(2.1+windNow*.35),x=p.x+dz*side*width+shift,z=p.y-dx*side*width;wakeP[n*3]=x;wakeP[n*3+1]=rawHeight(x,z)+.65+t*.7;wakeP[n*3+2]=z;wakeUV[n*2]=side;wakeUV[n*2+1]=p.z;wakeA[n]=.26*Math.max(0,1-t/1.35);n++;}}const hadWake=wakeGeo.drawRange.count>0;wakeGeo.setDrawRange(0,n);if(n||hadWake)for(const a of Object.values(wakeGeo.attributes))a.needsUpdate=true;}
+function chaseUpdateWake(a){const f=a.fx;renderSandWake(f.trackPoints,f.wakeGeo,f.wakeP,f.wakeUV,f.wakeA);}
+function botRimFoot(a){
+ if(a.form<.4||!onSurfaceSand(a.p.x,a.p.z,a.p.y-(2.5-1.35*a.form))||a.p.y-rawHeight(a.p.x,a.p.z)>7)return null;
+ const e=skimAxes.makeRotationFromEuler(skimRotation.set(a.root.rotation.x,-a.heading,a.root.rotation.z)).elements;
+ const radius=2.5*(1+.63*a.form);let best=.32,point=null;
+ for(let i=0;i<12;i++){const angle=i*Math.PI/6,x=radius*Math.cos(angle),z=radius*Math.sin(angle),dx=e[0]*x+e[8]*z,dz=e[2]*x+e[10]*z,dy=e[1]*x+e[9]*z;
+  const gap=a.p.y+dy-duneMeshY(a.p.x+dx,a.p.z+dz);
+  if(gap<best){best=gap;point={dx,dz};}
+ }
+ return point;
+}
 function chaseUpdateSand(a,dt){
  const f=a.fx,{sandCount,sandState,sandP,sandA,sandSz,sandKind,sandGeo,sand}=f;
  sand.material.uniforms.scale.value=renderer.domElement.height;
- const hs=Math.hypot(a.v.x,a.v.z),contact=chaseSandContact(a),amount=contact?T.MathUtils.smoothstep(hs,12,145):0,near=a.p.distanceTo(pos)<(mobileDevice?900:1500);
- // Sample trail independently of render rate; never join segments across flight or solid rooftops.
- if(near&&contact&&hs>8){if(elapsed-f.trackAt>=.045||Math.hypot(a.p.x-f.trackPoints[0].x,a.p.z-f.trackPoints[0].y)>18){const p=f.trackPoints.pop();p.set(a.p.x,a.p.z,elapsed,1);f.trackPoints.unshift(p);f.trackAt=elapsed;}}
- else if(f.contact){const p=f.trackPoints.pop();p.set(a.p.x,a.p.z,elapsed,0);f.trackPoints.unshift(p);}
- f.contact=near&&contact&&hs>8;
+ const hs=Math.hypot(a.v.x,a.v.z),rim=botRimFoot(a),contact=chaseSandContact(a)||!!rim&&a.v.y<8,amount=contact?T.MathUtils.smoothstep(hs,12,145):0,near=a.p.distanceTo(pos)<(mobileDevice?900:1500);
+ const tracking=near&&hasSand()&&contact&&hs>5,dx=rim?.dx||0,dz=rim?.dz||0;
+ if(tracking)trailSample(f.trackPoints,f.contact,a.p.x+dx,a.p.z+dz,trailFootprint(a.form,a.heading,dx,dz));
+ f.contact=tracking;
  f.carry+=near?dt*amount*(a.boost>0?245:165)*(batteryGraphics()?.25:1):0;
  const fx=a.v.x/Math.max(hs,1),fz=a.v.z/Math.max(hs,1);
- while(f.carry>=1){f.carry--;const p=sandState[f.index++%sandCount],side=(Math.random()-.5)*2,large=Math.random()<.60?1:0,spread=5+Math.random()*13;p.blast=false;p.k=large;p.x=a.p.x-fx*1.7-fz*side*2.1;p.z=a.p.z-fz*1.7+fx*side*2.1;p.y=rawHeight(p.x,p.z)+.45;p.vx=fx*hs*.16-fz*side*spread+2.8;p.vz=fz*hs*.16+fx*side*spread;p.vy=large?1.5+Math.random()*4:3+Math.random()*10;p.life=p.max=large?.65+Math.random()*.95:.32+Math.random()*.60;p.sz=large?2.0+Math.random()*4.5:.10+Math.random()*.25;}
+ while(f.carry>=1){f.carry--;const p=sandState[f.index++%sandCount],side=(Math.random()-.5)*2,large=Math.random()<.60?1:0,spread=5+Math.random()*13;p.blast=false;p.k=large;p.x=a.p.x-fx*1.7-fz*side*2.1;p.z=a.p.z-fz*1.7+fx*side*2.1;if(rim){p.x=a.p.x+dx-fx*.5-fz*side*.45;p.z=a.p.z+dz-fz*.5+fx*side*.45;}p.y=rawHeight(p.x,p.z)+.45;p.vx=fx*hs*.16-fz*side*spread+2.8;p.vz=fz*hs*.16+fx*side*spread;p.vy=large?1.5+Math.random()*4:3+Math.random()*10;p.life=p.max=large?.65+Math.random()*.95:.32+Math.random()*.60;p.sz=large?2.0+Math.random()*4.5:.10+Math.random()*.25;}
  let firstSand=sandCount,lastSand=-1;for(let i=0;i<sandCount;i++){const p=sandState[i];p.life=Math.max(0,p.life-dt);if(p.life>0){firstSand=Math.min(firstSand,i);lastSand=i;const age=1-p.life/p.max;p.vx=damp(p.vx,4.5+windNow*.7,p.blast?.85:1.8,dt);p.vz*=Math.exp(-dt*(p.blast?.85:1.8));p.x+=p.vx*dt;p.z+=p.vz*dt;p.y+=p.vy*dt;p.vy-=dt*(p.k?5:18);p.y=Math.max(rawHeight(p.x,p.z)+.22,p.y);sandP[i*3]=p.x;sandP[i*3+1]=p.y;sandP[i*3+2]=p.z;sandA[i]=Math.min(1,age*(p.blast?24:9))*Math.pow(1-age,.85)*(p.k?(p.blast?.31:.18):.72);sandSz[i]=p.sz*(1+age*(p.k?2.6:.2));sandKind[i]=p.k;}else sandA[i]=0;}sandGeo.setDrawRange(lastSand<0?0:firstSand,lastSand<0?0:lastSand-firstSand+1);sand.visible=lastSand>=0;if(lastSand>=0)for(const a of Object.values(sandGeo.attributes))a.needsUpdate=true;
  chaseUpdateWake(a);
 }
@@ -5347,7 +5430,7 @@ function liveOpeningFrame(dt){
    photonStep(FIXED);if(combatWrecks.length)combatWreckStep(FIXED);
    acc-=FIXED;
   }
-  present(dt,T.MathUtils.clamp(acc/FIXED,0,1));chasePresent(dt);aiSearchFrame(dt);
+  present(dt,T.MathUtils.clamp(acc/FIXED,0,1));chasePresent(dt);updateTracks();aiSearchFrame(dt);
   photonPresent(dt);combatPresent(dt);shieldDustPresent(dt,camera);cloakFrame(dt);arenaPresent();
   $('chaseMarker').hidden=true;$('chaseHud').hidden=true;
   try{chaseAudioFrame();}catch{}
@@ -5359,7 +5442,7 @@ const FIXED=1/120;let previous=performance.now(),acc=0,nextFrameAt=0,lastFramePr
  const preview=paused&&!!menuPreview, saver=batteryGraphics();
  const profile=lobbyActive?(saver?'lobby-battery':'lobby'):paused?(preview?'preview':'idle'):(saver?'battery':'flight');
  const interval=lobbyActive?(saver?1000/24:0):paused?(preview?(saver?1000/12:50):(saver?200:125)):(saver?1000/30:0);
- if(profile!==lastFrameProfile){lastFrameProfile=profile;nextFrameAt=now;previous=now;}if(interval&&now+1<nextFrameAt)return;nextFrameAt=interval?Math.max(nextFrameAt+interval,now-interval+1):now;const dt=Math.min(Math.max((now-previous)/1000,0),paused&&!lobbyActive?.25:.10);previous=now;advanceClouds(dt);if(lobbyActive){liveOpeningFrame(dt);}else if(!paused){adaptQuality(dt);if(!introActive){advanceOrbit(dt);advanceTransition(dt);}acc+=dt;while(acc>=FIXED&&!paused){step(FIXED);if(!introActive){if(activeGameMode==='hunt'||chaseRunner>=0)chaseTime+=FIXED;if(activeGameMode==='hunt'){shieldDustStep(FIXED);huntTick(FIXED);salvoTick(FIXED);}if(chaseRunner>=0||(activeGameMode==='hunt'&&chaseActors.length))chaseStep(FIXED);if(activeGameMode==='hunt')for(const a of chaseActors)aiBurstStep(a);photonStep(FIXED);if(combatWrecks.length)combatWreckStep(FIXED);}energyDepletionCue();acc-=FIXED;}present(dt,T.MathUtils.clamp(acc/FIXED,0,1));if(introActive)finishArrival(dt);else {syncChaseRound();tutorialTick(dt);updateCombatTips(dt);}updateLaunchGuide();updateTactical(dt);chasePresent(dt);if(activeGameMode==='hunt'&&!playerWreck&&!(isTeamBattle()&&teamRoundResult!==null)){const info=shieldDustStatus();if(info)$('chaseInfo').textContent+=' · '+info;}aiSearchFrame(dt);photonPresent(dt);combatPresent(dt);shieldDustPresent(dt,tacticalBlend?tacticalCamera:camera);cloakFrame(dt);arenaPresent();}else{acc=0;aiClearSearchLights();advanceMenuPreview(dt);if(!started){sky.material.uniforms.time.value+=dt*.5;sky.position.copy(camera.position);sky.material.uniforms.eye.value.copy(camera.position);}}updateHuntBeacon(dt);updateCelestial(orbitPhase,visualPalette);try{audioFrame();if(!lobbyActive)chaseAudioFrame();}catch(e){console.warn('Audio update skipped',e);}renderGame();if(lobbyActive){drawOptics(dt);}else if(!paused){if(tacticalBlend){flareVisibility=0;drawBurstOptics(streakCtx,streakW,streakH,tacticalCamera);drawTactical();drawArenaMap();}else drawOptics(dt);}}let resizeQueued=false;function syncViewport(){resizeQueued=false;if(pageInactive())return;const next=readViewport();if(next.w===view.w&&next.h===view.h)return;view=next;sizeBody();camera.aspect=view.w/view.h;camera.fov=flightFov(69+Math.min(Math.hypot(vel.x,vel.z)*.065,23)+boostCameraPull*.37,camera.aspect);camera.updateProjectionMatrix();resetQuality();renderer.setSize(view.w,view.h);resizeStreaks();sand.material.uniforms.scale.value=view.h;dust.material.uniforms.scale.value=view.h;}
+ if(profile!==lastFrameProfile){lastFrameProfile=profile;nextFrameAt=now;previous=now;}if(interval&&now+1<nextFrameAt)return;nextFrameAt=interval?Math.max(nextFrameAt+interval,now-interval+1):now;const dt=Math.min(Math.max((now-previous)/1000,0),paused&&!lobbyActive?.25:.10);previous=now;advanceClouds(dt);if(lobbyActive){liveOpeningFrame(dt);}else if(!paused){adaptQuality(dt);if(!introActive){advanceOrbit(dt);advanceTransition(dt);}acc+=dt;while(acc>=FIXED&&!paused){step(FIXED);if(!introActive){if(activeGameMode==='hunt'||chaseRunner>=0)chaseTime+=FIXED;if(activeGameMode==='hunt'){shieldDustStep(FIXED);huntTick(FIXED);salvoTick(FIXED);}if(chaseRunner>=0||(activeGameMode==='hunt'&&chaseActors.length))chaseStep(FIXED);if(activeGameMode==='hunt')for(const a of chaseActors)aiBurstStep(a);photonStep(FIXED);if(combatWrecks.length)combatWreckStep(FIXED);}energyDepletionCue();acc-=FIXED;}present(dt,T.MathUtils.clamp(acc/FIXED,0,1));if(introActive)finishArrival(dt);else {syncChaseRound();tutorialTick(dt);updateCombatTips(dt);}updateLaunchGuide();updateTactical(dt);chasePresent(dt);updateTracks();if(activeGameMode==='hunt'&&!playerWreck&&!(isTeamBattle()&&teamRoundResult!==null)){const info=shieldDustStatus();if(info)$('chaseInfo').textContent+=' · '+info;}aiSearchFrame(dt);photonPresent(dt);combatPresent(dt);shieldDustPresent(dt,tacticalBlend?tacticalCamera:camera);cloakFrame(dt);arenaPresent();}else{acc=0;aiClearSearchLights();advanceMenuPreview(dt);if(!started){sky.material.uniforms.time.value+=dt*.5;sky.position.copy(camera.position);sky.material.uniforms.eye.value.copy(camera.position);}}updateHuntBeacon(dt);updateCelestial(orbitPhase,visualPalette);try{audioFrame();if(!lobbyActive)chaseAudioFrame();}catch(e){console.warn('Audio update skipped',e);}renderGame();if(lobbyActive){drawOptics(dt);}else if(!paused){if(tacticalBlend){flareVisibility=0;drawBurstOptics(streakCtx,streakW,streakH,tacticalCamera);drawTactical();drawArenaMap();}else drawOptics(dt);}}let resizeQueued=false;function syncViewport(){resizeQueued=false;if(pageInactive())return;const next=readViewport();if(next.w===view.w&&next.h===view.h)return;view=next;sizeBody();camera.aspect=view.w/view.h;camera.fov=flightFov(69+Math.min(Math.hypot(vel.x,vel.z)*.065,23)+boostCameraPull*.37,camera.aspect);camera.updateProjectionMatrix();resetQuality();renderer.setSize(view.w,view.h);resizeStreaks();sand.material.uniforms.scale.value=view.h;dust.material.uniforms.scale.value=view.h;}
 function queueResize(){if(!pageInactive()&&!resizeQueued){resizeQueued=true;requestAnimationFrame(syncViewport);}}
 addEventListener('resize',queueResize);addEventListener('orientationchange',queueResize);window.visualViewport?.addEventListener('resize',queueResize);
 // V169: fully suspend the game loop and audio while the document is not visible.
